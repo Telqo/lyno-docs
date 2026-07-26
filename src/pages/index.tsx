@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useState, type ReactNode} from 'react';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import CodeBlock from '@theme/CodeBlock';
@@ -77,24 +77,70 @@ spec:
     - id: done
       type: hangup`;
 
-/* Every kind the configuration accepts. The hero cycles through them, because
-   a document says what it is — the file it sits in carries no meaning. Kept in
-   the order internal/config/resource.go lists them. */
-const KINDS = [
-  'System',
-  'Trunk',
-  'InboundOverride',
-  'Tenant',
-  'Account',
-  'Extension',
-  'RingGroup',
-  'Queue',
-  'IVRMenu',
-  'Mailbox',
-  'InboundRoute',
-  'OutboundRoute',
-  'Webhook',
-];
+/* What scrolls through the hero: a stream of documents, one after another,
+   because that is what the configuration is. Short lines on purpose — the pane
+   is narrow, and a wrapped line would break the scroll rhythm. */
+const HERO_YAML = `configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: carrier
+spec:
+  host: sip.provider.example
+  registration:
+    enabled: true
+---
+configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example]
+  dids:
+    numbers: ["+31201234567"]
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice        # SIP username
+  tenant: acme
+spec:
+  extension: "100"
+---
+configVersion: lyno/v1
+kind: Queue
+metadata:
+  name: support
+  tenant: acme
+spec:
+  strategy: fewestrecent
+  agents: ["100", "101"]
+  maxWait: 5m
+---
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  steps:
+    - id: greeting
+      type: play
+      file: ../sounds/open.wav
+      when:
+        days: [mon, tue, wed]
+        hours: "09:00-17:30"
+    - id: support
+      type: queue
+      target:
+        kind: queue
+        name: support
+    - id: after-hours
+      type: voicemail
+      target:
+        kind: mailbox
+        name: "100"
+---
+`;
 
 /* ── config showcase ──────────────────────────────────────────────────── */
 
@@ -330,43 +376,73 @@ const TUI = `┌─ Lyno  PBX by Telqo ─────────────�
 
 /* ── page ─────────────────────────────────────────────────────────────── */
 
-/* The chip cycles through every kind a document can declare. It pauses on
-   hover and on focus, and holds still entirely for a reader who asked for
-   reduced motion. */
-function KindChip() {
-  const [i, setI] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const [still, setStill] = useState(false);
+/* One line of YAML, tinted by hand. Prism is not worth loading for this: the
+   pane is decorative, the grammar it needs is a key, a value and a comment. */
+function YamlLine({line}: {line: string}) {
+  const trimmed = line.trim();
 
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const apply = () => setStill(mq.matches);
-    apply();
-    mq.addEventListener('change', apply);
-    return () => mq.removeEventListener('change', apply);
-  }, []);
+  if (trimmed === '---') {
+    return <span className={styles.yamlRule}>---</span>;
+  }
+  if (trimmed.startsWith('#')) {
+    return <span className={styles.yamlComment}>{line}</span>;
+  }
 
-  useEffect(() => {
-    if (still || paused) return;
-    const id = setInterval(() => setI((n) => (n + 1) % KINDS.length), 2000);
-    return () => clearInterval(id);
-  }, [still, paused]);
+  const m = /^(\s*)(- )?([A-Za-z][\w.]*)(:)(.*)$/.exec(line);
+  if (!m) {
+    return <span className={styles.yamlValue}>{line}</span>;
+  }
+
+  const [, indent, dash, key, colon, rest] = m;
+  const isKind = key === 'kind';
+  /* A trailing comment on a value line is dimmed separately. */
+  const hash = rest.indexOf('#');
+  const value = hash === -1 ? rest : rest.slice(0, hash);
+  const comment = hash === -1 ? '' : rest.slice(hash);
+
+  return (
+    <>
+      {indent}
+      {dash ? <span className={styles.yamlDash}>{dash}</span> : null}
+      <span className={isKind ? styles.yamlKind : styles.yamlKey}>{key}</span>
+      <span className={styles.yamlDash}>{colon}</span>
+      <span className={isKind ? styles.yamlKindValue : styles.yamlValue}>
+        {value}
+      </span>
+      {comment ? <span className={styles.yamlComment}>{comment}</span> : null}
+    </>
+  );
+}
+
+/* The documents scroll past, endlessly. The track holds two copies of the same
+   YAML and travels exactly one copy's worth, so the loop has no seam. Duration
+   is derived from the line count rather than hardcoded, so editing HERO_YAML
+   changes how much scrolls by and not how fast it moves.
+
+   Pausing on hover and holding still under prefers-reduced-motion are both
+   handled in CSS — no state, no timers, nothing to get out of sync. */
+function YamlScroll() {
+  const lines = HERO_YAML.trimEnd().split('\n');
 
   return (
     <a
-      className={styles.path}
+      className={styles.yamlPane}
       href="#the-file"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-      aria-label="Every kind of configuration document — jump to the examples">
-      <span className={styles.chipKey}>kind:</span>
-      {/* keyed on the value so each change replays the animation */}
-      <span key={KINDS[i]} className={styles.chipKind}>
-        {KINDS[i]}
-      </span>
-      <span className={styles.caret} aria-hidden="true" />
+      aria-label="The configuration, scrolling by — jump to the examples">
+      <div className={styles.yamlViewport}>
+        <div
+          className={styles.yamlTrack}
+          style={{animationDuration: `${lines.length * 0.85}s`}}
+          aria-hidden="true">
+          {[0, 1].map((copy) =>
+            lines.map((line, i) => (
+              <div key={`${copy}-${i}`} className={styles.yamlLine}>
+                <YamlLine line={line} />
+              </div>
+            )),
+          )}
+        </div>
+      </div>
     </a>
   );
 }
@@ -377,18 +453,20 @@ function Hero() {
       <div className={styles.wrap}>
         <p className={styles.kicker}>Lyno · an open-source PBX by telqo</p>
 
+        <YamlScroll />
+
         <h1 className={styles.title}>
-          <KindChip />
           <span className={styles.claim}>
-            <span className={styles.titleAccent}>Declare</span> your phone
-            system.
+            A PBX you <span className={styles.titleAccent}>declare</span>, not
+            administer.
           </span>
         </h1>
 
         <p className={styles.subtitle}>
-          You describe the system you want, not the steps to build it. Tenants,
-          trunks, extensions, menus and queues are YAML — validated as a whole
-          before the PBX takes a single call.
+          Lyno is a multi-tenant PBX in a single Go binary. Tenants, trunks,
+          extensions, IVR menus, queues and voicemail are YAML documents — no
+          database, no admin panel. It reads the whole set at startup,
+          validates it, and runs what it says.
         </p>
 
         <div className={`${styles.actions} ${styles.actionsCenter}`}>
@@ -449,20 +527,23 @@ function Configuration() {
         <div className={styles.showcase}>
           <div>
             <span className={styles.eyebrow}>Configuration</span>
-            <h2 className={styles.sectionTitle}>Documents, not a directory layout</h2>
+            <h2 className={styles.sectionTitle}>Write it down, Lyno runs it</h2>
             <p className={styles.sectionLead}>
-              Every document says what it is, so where it lives carries no
-              meaning. The whole system fits in one file; it could equally be a
-              file per tenant, or a tree something generates. Point{' '}
-              <code>-config</code> at either.
+              A tenant, a trunk, an extension, a queue — each one is a document
+              that says what it is. Nothing gets applied in a particular order
+              and nothing lives in a database: Lyno reads the set you point{' '}
+              <code>-config</code> at, and that set is the system. Where the
+              documents sit carries no meaning — one file, a file per tenant, or
+              a tree something generates.
             </p>
             <p className={styles.showcaseNote}>
               <code>metadata.name</code> is a resource&rsquo;s identity and{' '}
               <code>metadata.tenant</code> its namespace, so a queue called
               support in one tenant is unrelated to one in another. Order lives
-              in a <code>priority</code> rather than in file order, and{' '}
-              <code>lyno -validate</code> checks every document before the PBX
-              starts.
+              in a <code>priority</code> rather than in file order.{' '}
+              <code>lyno -validate</code> reads the whole set and either accepts
+              it or names the document that is wrong — the PBX never starts
+              half-configured.
             </p>
             <div className={styles.actions}>
               <Link className={styles.btnBlue} to="/docs/reference/global-config">
