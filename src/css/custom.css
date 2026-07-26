@@ -1,0 +1,616 @@
+/**
+ * Lyno documentation theme, in the telqo house style.
+ *
+ * Taken from telqo.nl: Mulish (heavy weights) for headings, Hind Madurai for
+ * body text, a deep slate-to-blue gradient (#0f172a → #1e3a8a → #3b82f6) for
+ * brand surfaces, soft purple hints, white cards and 12px corners.
+ */
+
+/* Self-hosted brand fonts — nothing is fetched at runtime. */
+@import '@fontsource/mulish/700.css';
+@import '@fontsource/mulish/800.css';
+@import '@fontsource/mulish/900.css';
+@import '@fontsource/hind-madurai/400.css';
+@import '@fontsource/hind-madurai/500.css';
+@import '@fontsource/hind-madurai/600.css';
+@import '@fontsource/hind-madurai/700.css';
+
+/* ── tokens ─────────────────────────────────────────────────────────────── */
+
+:root {
+  /* telqo blues (Tailwind scale, as used on telqo.nl) */
+  --telqo-blue-300: #93c5fd;
+  --telqo-blue-400: #60a5fa;
+  --telqo-blue-500: #3b82f6;
+  --telqo-blue-600: #2563eb;
+  --telqo-blue-700: #1d4ed8;
+  --telqo-blue-800: #1e40af;
+  --telqo-blue-900: #1e3a8a;
+  --telqo-slate-900: #0f172a;
+  --telqo-purple: #a855f7;
+
+  /* the telqo hero gradient, used verbatim from the marketing site */
+  --telqo-gradient: linear-gradient(
+    to bottom right,
+    #0f172a,
+    #1e3a8a,
+    #3b82f6
+  );
+
+  --ifm-color-primary: var(--telqo-blue-600);
+  --ifm-color-primary-dark: #1d5bd8;
+  --ifm-color-primary-darker: #1d55cb;
+  --ifm-color-primary-darkest: #1846a7;
+  --ifm-color-primary-light: #3b74ee;
+  --ifm-color-primary-lighter: #477cef;
+  --ifm-color-primary-lightest: #6892f2;
+
+  --ifm-font-family-base:
+    'Hind Madurai', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --ifm-heading-font-family:
+    'Mulish', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --ifm-font-family-monospace:
+    ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo,
+    Consolas, monospace;
+
+  --ifm-code-font-size: 87%;
+  --ifm-font-size-base: 16px;
+  --ifm-line-height-base: 1.7;
+  --ifm-heading-font-weight: 800;
+  --ifm-h1-font-size: 2.4rem;
+  --ifm-global-radius: 12px;
+  --ifm-button-border-radius: 12px;
+  --ifm-navbar-height: 4rem;
+  --ifm-navbar-shadow: none;
+  --ifm-toc-border-color: transparent;
+  --ifm-blockquote-border-left-width: 3px;
+
+  --docusaurus-highlighted-code-line-bg: rgb(59 130 246 / 10%);
+
+  /* surfaces */
+  --lyno-canvas: #ffffff;
+  --lyno-surface: #f8fafc;
+  --lyno-surface-2: #eff3f9;
+  --lyno-border: #e2e8f0;
+  --lyno-border-strong: #cbd5e1;
+  --lyno-muted: #64748b;
+  --lyno-glow: rgb(59 130 246 / 10%);
+  --lyno-shadow: 0 10px 30px -12px rgb(30 58 138 / 18%);
+}
+
+[data-theme='dark'] {
+  --ifm-color-primary: var(--telqo-blue-400);
+  --ifm-color-primary-dark: #4796f9;
+  --ifm-color-primary-darker: #3a8ff9;
+  --ifm-color-primary-darkest: #1278f6;
+  --ifm-color-primary-light: #79b4fb;
+  --ifm-color-primary-lighter: #86bbfb;
+  --ifm-color-primary-lightest: #aed1fc;
+
+  --ifm-background-color: #0f172a;
+  --ifm-background-surface-color: #131e36;
+  --ifm-heading-color: #f1f5f9;
+  --ifm-font-color-base: #cbd5e1;
+  --ifm-link-color: var(--telqo-blue-300);
+
+  --docusaurus-highlighted-code-line-bg: rgb(96 165 250 / 12%);
+
+  --lyno-canvas: #0f172a;
+  --lyno-surface: #131e36;
+  --lyno-surface-2: #1a2745;
+  --lyno-border: #24304f;
+  --lyno-border-strong: #334467;
+  --lyno-muted: #94a3b8;
+  --lyno-glow: rgb(96 165 250 / 12%);
+  --lyno-shadow: 0 10px 30px -12px rgb(2 6 23 / 60%);
+}
+
+html,
+body {
+  background: var(--lyno-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--ifm-heading-font-family);
+}
+
+/* ── navbar ─────────────────────────────────────────────────────────────── */
+
+.navbar {
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  border-bottom: 1px solid var(--lyno-border);
+  background: color-mix(in srgb, var(--lyno-canvas) 82%, transparent);
+}
+
+.navbar__title {
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 900;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.navbar__logo {
+  height: 1.9rem;
+}
+
+.navbar__link {
+  font-weight: 600;
+  font-size: 0.93rem;
+}
+
+.navbar__link--active {
+  color: var(--ifm-color-primary);
+}
+
+/* GitHub mark, drawn with a mask so it inherits the theme colour. */
+.navbar__github {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  margin-left: 0.35rem;
+  opacity: 0.7;
+  transition: opacity 150ms ease;
+}
+
+.navbar__github::before {
+  content: '';
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-color: var(--ifm-navbar-link-color);
+  mask-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z'/%3E%3C/svg%3E");
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+}
+
+.navbar__github:hover {
+  opacity: 1;
+}
+
+/* ── navbar dropdowns ───────────────────────────────────────────────────── */
+
+.dropdown__menu {
+  border: 1px solid var(--lyno-border);
+  border-radius: 14px;
+  background: var(--lyno-canvas);
+  box-shadow: var(--lyno-shadow);
+  padding: 0.4rem;
+  min-width: 15rem;
+}
+
+.dropdown__link {
+  border-radius: 9px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--lyno-muted);
+}
+
+.dropdown__link:hover {
+  background: var(--lyno-surface-2);
+  color: var(--ifm-heading-color);
+}
+
+.dropdown__link--active,
+.dropdown__link--active:hover {
+  background: var(--lyno-glow);
+  color: var(--ifm-color-primary);
+  font-weight: 700;
+}
+
+/* ── search ─────────────────────────────────────────────────────────────── */
+
+/* The local search plugin reuses Infima's navbar search classes, so the input
+   can be branded without swizzling the component. */
+.navbar__search-input {
+  height: 2.25rem;
+  width: 12.5rem;
+  border: 1px solid var(--lyno-border);
+  border-radius: 10px;
+  background-color: var(--lyno-surface);
+  font-family: var(--ifm-font-family-base);
+  font-size: 0.88rem;
+  transition: border-color 140ms ease, box-shadow 140ms ease, width 140ms ease;
+}
+
+.navbar__search-input::placeholder {
+  color: var(--lyno-muted);
+}
+
+.navbar__search-input:focus {
+  outline: none;
+  border-color: var(--ifm-color-primary);
+  box-shadow: 0 0 0 3px var(--lyno-glow);
+  width: 15rem;
+}
+
+[data-theme='dark'] .navbar__search-input {
+  background-color: var(--lyno-surface-2);
+}
+
+/* The hit list is themed through the variables the plugin exposes rather than
+   through its class names, which carry a build hash. A selected row gets the
+   same soft tint as an active sidebar item instead of a solid blue bar. */
+:root {
+  --search-local-modal-background: var(--lyno-canvas);
+  --search-local-modal-shadow: var(--lyno-shadow);
+  --search-local-modal-width: 34rem;
+  --search-local-hit-background: transparent;
+  --search-local-hit-shadow: none;
+  --search-local-hit-color: var(--ifm-font-color-base);
+  --search-local-muted-color: var(--lyno-muted);
+  --search-local-input-active-border-color: var(--ifm-color-primary);
+  /* This one doubles as the colour of the matched term inside a hit, so it has
+     to stay a legible text colour — the selected row is tinted separately. */
+  --search-local-highlight-color: var(--ifm-color-primary);
+  --search-local-hit-active-color: var(--ifm-color-primary);
+}
+
+[data-theme='dark'] {
+  --search-local-modal-background: var(--lyno-surface);
+}
+
+/* Selected row: the same soft tint an active sidebar item gets, instead of the
+   plugin's solid blue bar. The plugin's own rule is four classes deep and its
+   class names are hashed, hence the prefix matching. */
+.navbar .navbar__search [class*='dropdownMenu_']
+  [class*='suggestion_'][class*='cursor_'] {
+  background-color: var(--lyno-glow);
+}
+
+.navbar__search mark {
+  font-weight: 700;
+  background: transparent;
+}
+
+/* The term the reader searched for, highlighted on the page they land on. */
+mark,
+.markdown mark {
+  background: var(--lyno-glow);
+  color: inherit;
+  border-radius: 4px;
+  padding: 0 0.15rem;
+}
+
+@media (max-width: 996px) {
+  /* On phones the field would crowd out the logo, so it drops into the
+     collapsed menu at full width instead. */
+  .navbar__search-input,
+  .navbar__search-input:focus {
+    width: 100%;
+  }
+}
+
+/* ── sidebar ────────────────────────────────────────────────────────────── */
+
+.theme-doc-sidebar-container {
+  border-right: 1px solid var(--lyno-border) !important;
+  background: var(--lyno-surface);
+}
+
+.menu {
+  padding: 1rem 0.75rem !important;
+  font-size: 0.9rem;
+}
+
+.menu__link {
+  border-radius: 10px;
+  padding: 0.38rem 0.75rem;
+  font-weight: 500;
+  color: var(--lyno-muted);
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.menu__link:hover {
+  background: var(--lyno-surface-2);
+  color: var(--ifm-heading-color);
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+  background: var(--lyno-glow);
+  color: var(--ifm-color-primary);
+  font-weight: 700;
+}
+
+.menu__list-item-collapsible > .menu__link {
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 800;
+  color: var(--ifm-heading-color);
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+}
+
+.menu__list .menu__list {
+  padding-left: 0.4rem;
+  margin-left: 0.4rem;
+  border-left: 1px solid var(--lyno-border);
+}
+
+/* ── typography ─────────────────────────────────────────────────────────── */
+
+.markdown h1 {
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.markdown h2 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin-top: 2.6rem;
+}
+
+.markdown h3 {
+  font-weight: 800;
+  margin-top: 2rem;
+}
+
+.markdown a {
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.markdown > p > code,
+.markdown li > code,
+.markdown td > code {
+  background: var(--lyno-surface-2);
+  border: 1px solid var(--lyno-border);
+  border-radius: 6px;
+  padding: 0.1rem 0.35rem;
+}
+
+/* A heading that names a config key stays a heading, not a chip. */
+.markdown h1 code,
+.markdown h2 code,
+.markdown h3 code,
+.markdown h4 code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 0.94em;
+  color: inherit;
+}
+
+.theme-doc-markdown blockquote {
+  background: var(--lyno-surface);
+  border-left-color: var(--ifm-color-primary);
+  border-radius: 0 12px 12px 0;
+}
+
+/* ── tables ─────────────────────────────────────────────────────────────── */
+
+.markdown table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--lyno-border);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 0.9rem;
+}
+
+.markdown table thead {
+  background: var(--lyno-surface-2);
+}
+
+.markdown table th {
+  text-align: left;
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 800;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--lyno-muted);
+}
+
+.markdown table th,
+.markdown table td {
+  border: none;
+  border-bottom: 1px solid var(--lyno-border);
+  vertical-align: top;
+}
+
+.markdown table tbody tr {
+  background: transparent;
+}
+
+.markdown table tbody tr:nth-child(2n) {
+  background: color-mix(in srgb, var(--lyno-surface) 65%, transparent);
+}
+
+.markdown table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* ── code ───────────────────────────────────────────────────────────────── */
+
+.theme-code-block {
+  border: 1px solid var(--lyno-border);
+  border-radius: 12px !important;
+  box-shadow: var(--lyno-shadow) !important;
+  overflow: hidden;
+}
+
+[data-theme='dark'] .theme-code-block {
+  --prism-background-color: #0b1222 !important;
+}
+
+[data-theme='light'] .theme-code-block {
+  --prism-background-color: #fbfdff !important;
+}
+
+div[class^='codeBlockTitle'] {
+  border-bottom: 1px solid var(--lyno-border) !important;
+  background: var(--lyno-surface-2) !important;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  color: var(--lyno-muted);
+}
+
+/* ── admonitions ────────────────────────────────────────────────────────── */
+
+.theme-admonition {
+  border: 1px solid var(--lyno-border);
+  border-left-width: 4px;
+  border-radius: 12px;
+  background: var(--lyno-surface);
+  box-shadow: none;
+  font-size: 0.94rem;
+}
+
+/* ── pagination + breadcrumbs ───────────────────────────────────────────── */
+
+.pagination-nav__link {
+  border: 1px solid var(--lyno-border);
+  border-radius: 12px;
+  transition: border-color 140ms ease, background 140ms ease,
+    transform 140ms ease;
+}
+
+.pagination-nav__link:hover {
+  border-color: var(--ifm-color-primary);
+  background: var(--lyno-glow);
+  transform: translateY(-1px);
+}
+
+.breadcrumbs__item--active .breadcrumbs__link {
+  background: var(--lyno-glow);
+  color: var(--ifm-color-primary);
+}
+
+/* ── table of contents ──────────────────────────────────────────────────── */
+
+.table-of-contents {
+  border-left: 1px solid var(--lyno-border);
+  font-size: 0.82rem;
+}
+
+.table-of-contents__link--active {
+  font-weight: 700;
+}
+
+/* ── footer ─────────────────────────────────────────────────────────────── */
+
+.footer--dark {
+  --ifm-footer-background-color: #111827;
+  --ifm-footer-color: #9ca3af;
+  --ifm-footer-link-color: #d1d5db;
+  --ifm-footer-title-color: #f9fafb;
+  background: linear-gradient(#111827, #1f2937);
+}
+
+.footer__title {
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 800;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.footer__link-item:hover {
+  color: var(--telqo-blue-300);
+  text-decoration: none;
+}
+
+.footer__copyright {
+  font-size: 0.82rem;
+  opacity: 0.7;
+}
+
+/* Docusaurus dims the footer logo link to 0.5, which is too faint for a brand
+   mark on this background. */
+.footer [class*='footerLogoLink'] {
+  opacity: 0.75;
+  transition: opacity 150ms ease;
+}
+
+.footer [class*='footerLogoLink']:hover {
+  opacity: 1;
+}
+
+/* ── mermaid ────────────────────────────────────────────────────────────── */
+
+.docusaurus-mermaid-container {
+  border: 1px solid var(--lyno-border);
+  border-radius: 12px;
+  background: var(--lyno-surface);
+  padding: 1rem;
+  overflow-x: auto;
+}
+
+/* ── category index pages ───────────────────────────────────────────────── */
+
+/* The card grid Docusaurus generates for a category landing page, dressed to
+   match the hand-written .lyno-card grid used inside the docs. */
+article .card {
+  border: 1px solid var(--lyno-border);
+  border-radius: 14px;
+  background: var(--lyno-canvas);
+  box-shadow: var(--lyno-shadow);
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+article .card:hover {
+  border-color: var(--ifm-color-primary);
+  transform: translateY(-2px);
+}
+
+article .card h2 {
+  font-size: 1.05rem;
+  margin-top: 0;
+}
+
+article .card p {
+  color: var(--lyno-muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  margin-bottom: 0;
+}
+
+/* ── reusable doc widgets ───────────────────────────────────────────────── */
+
+/* Card grid used on overview pages. */
+.lyno-cards {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  margin: 1.5rem 0;
+}
+
+.lyno-card {
+  display: block;
+  padding: 1.1rem 1.2rem;
+  border: 1px solid var(--lyno-border);
+  border-radius: 14px;
+  background: var(--lyno-canvas);
+  box-shadow: var(--lyno-shadow);
+  transition: border-color 150ms ease, transform 150ms ease;
+}
+
+.lyno-card:hover {
+  border-color: var(--ifm-color-primary);
+  text-decoration: none;
+  transform: translateY(-2px);
+}
+
+.lyno-card strong {
+  display: block;
+  font-family: var(--ifm-heading-font-family);
+  font-weight: 800;
+  color: var(--ifm-heading-color);
+  margin-bottom: 0.3rem;
+}
+
+.lyno-card span {
+  color: var(--lyno-muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
