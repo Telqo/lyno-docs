@@ -7,20 +7,23 @@ description: Stereo WAV with a metadata sidecar, four levels of override, an upl
 
 # Call recording
 
-```yaml title="configs/lyno.yaml"
-data_dir: /var/lib/lyno
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  dataDir: /var/lib/lyno
 
-recording:
-  enabled: true
-  mode: all
-  storage: local
-  keep_local: true
-  max_pending: 500
+  recording:
+    enabled: true
+    mode: all
+    storage: local
+    keepLocal: true
+    maxPending: 500
 ```
 
 Recording is off by default and needs a
-[`data_dir`](../configuration/data-directory.md). Finished recordings land in
-`<data_dir>/recordings/YYYY/MM/DD/` — at the **root**, not under a tenant. Every
+[`dataDir`](../configuration/data-directory.md). Finished recordings land in
+`<dataDir>/recordings/YYYY/MM/DD/` — at the **root**, not under a tenant. Every
 tenant's recordings share that tree and are told apart by the `tenant` field in
 each sidecar.
 
@@ -39,24 +42,31 @@ each sidecar.
 Four levels can override it, most specific first — the first one that says
 anything wins:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-accounts:
-  - username: alice
-    extension: "100"
-    record: false            # never record what Alice answers
-
-inbound_routes:
-  - did: "+31201234567"
-    destination: {type: extension, target: "200"}
-    record: true             # always record the support line
+```yaml
+configVersion: lyno/v1
+kind: Account
+metadata: { name: alice, tenant: acme }
+spec:
+  password: …
+  extension: "100"
+  record: false            # never record what Alice answers
+---
+configVersion: lyno/v1
+kind: InboundRoute
+metadata: { name: support-line, tenant: acme }
+spec:
+  priority: 10
+  did: "+31201234567"
+  destination: {type: extension, target: "200"}
+  record: true             # always record the support line
 ```
 
-| Level | Key |
+| Level | Where |
 | --- | --- |
-| 1. Per inbound route | `inbound_routes[].record` |
-| 2. Per account | `accounts[].record` |
-| 3. Per tenant | `recording.enabled` / `recording.mode` on the tenant |
-| 4. Global | `recording.mode` |
+| 1. Per inbound route | `record:` on an `InboundRoute` |
+| 2. Per account | `record:` on an `Account` |
+| 3. Per tenant | `recording.enabled` / `recording.mode` on the `Tenant` |
+| 4. Global | `recording.mode` on `System` |
 
 A DID with `record: false` beats a tenant on `mode: all`. The account override is
 resolved from whichever leg actually answered.
@@ -101,10 +111,10 @@ written against silence rather than allowed to skew.
 Every failure is logged and stepped over. A call that drops because a disk filled
 is a far worse outcome than a call nobody has a recording of.
 
-`max_pending` is the same rule written down: past that many queued uploads the
+`maxPending` is the same rule written down: past that many queued uploads the
 PBX **stops recording** — it does not stop answering.
 
-:::note[`max_pending` only bites with `storage: s3`]
+:::note[`maxPending` only bites with `storage: s3`]
 The backlog it counts is the upload queue, and there is no queue when recordings
 stay on local disk. With `storage: local` the count is always zero and the cap
 never fires.
@@ -112,31 +122,34 @@ never fires.
 
 ## Object storage
 
-```yaml title="configs/lyno.yaml"
-recording:
-  storage: s3
-  keep_local: true
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  recording:
+    storage: s3
+    keepLocal: true
 
-storage:
-  s3:
-    bucket: lyno-recordings
-    region: eu-central-1
-    endpoint: ""
-    path_style: false
-    sse: AES256
-    key_prefix: "{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav"
+  storage:
+    s3:
+      bucket: lyno-recordings
+      region: eu-central-1
+      endpoint: ""
+      pathStyle: false
+      sse: AES256
+      keyPrefix: "{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav"
 ```
 
-Finished files are queued and uploaded in the background. `keep_local: true` (the
+Finished files are queued and uploaded in the background. `keepLocal: true` (the
 default) keeps the local copy after a confirmed upload — deleting the only copy
 of a conversation should be something you ask for.
 
-Leaving `access_key_id` empty falls through to the environment, the shared
+Leaving `accessKeyId` empty falls through to the environment, the shared
 credentials file or an instance role, which is the better way to run this since
 these files are also the ones holding SIP passwords. Setting one of
-`access_key_id` / `secret_access_key` without the other is a validation error.
+`accessKeyId` / `secretAccessKey` without the other is a validation error.
 
-For a store that is not AWS, set `endpoint` and usually `path_style: true`:
+For a store that is not AWS, set `endpoint` and usually `pathStyle: true`:
 MinIO, Cloudflare R2 (which wants `region: auto`), Wasabi.
 
 ### The key template
@@ -154,7 +167,7 @@ level.
 
 ### The upload queue
 
-Jobs are JSON files under `<data_dir>/uploads/pending/`, so a restart resumes
+Jobs are JSON files under `<dataDir>/uploads/pending/`, so a restart resumes
 where it left off. Two uploads run at a time. A failure backs off from 30
 seconds, doubling to a 30-minute ceiling with jitter.
 
@@ -163,9 +176,9 @@ without the object ever landing, is **moved to `uploads/failed/` and logged at
 error level — never deleted**, and the local file is never removed. An unparsable
 job file is quarantined the same way.
 
-:::caution[`storage.s3.max_retry_age` is ignored]
+:::caution[`storage.s3.maxRetryAge` is ignored]
 The key is accepted, validated and editable, and it is never passed to the upload
-queue. The seven-day give-up is a constant. Setting `max_retry_age: 24h` changes
+queue. The seven-day give-up is a constant. Setting `maxRetryAge: 24h` changes
 nothing.
 :::
 
@@ -197,7 +210,7 @@ for the process, and it reads the global configuration for everything else:
 | Per-tenant key | Effect |
 | --- | --- |
 | `recording.enabled`, `recording.mode` | **works** |
-| `recording.keep_local`, `recording.max_pending`, `recording.storage` | ignored |
+| `recording.keepLocal`, `recording.maxPending`, `recording.storage` | ignored |
 | the tenant's whole `storage.s3` block | ignored — the global bucket is used |
 
 A tenant naming its own bucket gets the global one. That matters if you were

@@ -22,9 +22,9 @@ Configuration › Tenants › Tenant acme › Extensions › Extension 200
 │ Steps run top to bottom. A dial that nobody answers falls through.       │
 │                                                                          │
 │ ▸ ‹ properties ›         Support follow-me                               │
-│   1. greeting (play)     play ../../../sounds/welcome.wav                 │
+│   1. greeting (play)     play ../sounds/welcome.wav                 │
 │   2. follow-me (dial)    dial follow-me (2 stages) · 40s · moh default    │
-│   3. nobody-home (play)  play ../../../sounds/closed.wav                  │
+│   3. nobody-home (play)  play ../sounds/closed.wav                  │
 │   4. done (hangup)       hang up                                         │
 ╰──────────────────────────────────────────────────────────────────────────╯
  ↑↓ move · enter edit · a add · d delete · shift+↑↓ reorder · esc back
@@ -55,7 +55,7 @@ the tenant's menus by name.
 
 :::caution[The editor offers knobs the PBX ignores]
 Several forms edit configuration that nothing reads at run time — the whole
-Security section apart from the guard's own settings, `require_srtp`, the fraud
+Security section apart from the guard's own settings, `requireSrtp`, the fraud
 limits, feature codes, `recording.retention` and `recording.beep`, `voicemail.mwi`,
 a queue's dynamic login, and `api.recordings.presign` (which actively breaks
 downloads).

@@ -14,18 +14,22 @@ and **which destination** inside that tenant.
 
 Matched in this order, first match wins:
 
-1. a global `inbound_overrides` entry;
+1. an `InboundOverride` document;
 2. the owning tenant of the trunk, if the trunk names one;
 3. a tenant's exact DID claim (`dids.numbers`);
 4. a tenant's DID pattern (`dids.patterns`);
-5. a global catch-all override (`did: "*"`).
+5. a catch-all `InboundOverride` (`did: "*"`).
 
 If nothing matches, the call is rejected.
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-dids:
-  numbers: ["+31201234567"]
-  patterns: ['^\+312012345\d{2}$']
+```yaml
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  dids:
+    numbers: ["+31201234567"]
+    patterns: ['^\+312012345\d{2}$']
 ```
 
 A number claimed by two tenants is a validation error, so the ordering between
@@ -34,27 +38,46 @@ pattern — the exact claim wins.
 
 ## Which destination
 
-Once the tenant is known, its own `inbound_routes` decide where the call goes:
+Once the tenant is known, its own `InboundRoute` documents decide where the call
+goes:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-inbound_routes:
-  - did: "+31201234567"
-    destination:
-      type: extension
-      target: "200"
-
-  - did: "+31201234568"
-    destination:
-      type: ring_group
-      target: sales
+```yaml
+configVersion: lyno/v1
+kind: InboundRoute
+metadata:
+  name: main-line              # a label; it also breaks ties between equal priorities
+  tenant: acme
+spec:
+  priority: 10
+  did: "+31201234567"
+  destination:
+    type: extension
+    target: "200"
+---
+configVersion: lyno/v1
+kind: InboundRoute
+metadata:
+  name: sales-line
+  tenant: acme
+spec:
+  priority: 20
+  did: "+31201234568"
+  destination:
+    type: ring_group
+    target: sales
 ```
 
 | Field | Values |
 | --- | --- |
+| `priority` | Ascending. A catch-all belongs behind the specific numbers. |
 | `did` | The number as it arrives, or `*` for a catch-all inside the tenant. |
 | `destination.type` | Use `extension` or `ring_group` — see below. |
 | `destination.target` | The extension number, or the ring group name. |
 | `record` | Optional. Overrides the [recording](../operations/recording.md) mode for this number. |
+
+Order is what makes a catch-all usable: it has to be able to sit behind the exact
+numbers, and `priority` is where that lives rather than in the order the documents
+happen to be read.
 
 ## Destination types
 
@@ -79,51 +102,80 @@ it fails.
 Point the number at an `extension` whose plan starts with the step you wanted:
 
 ```yaml
-inbound_routes:
-  - did: "+31201234567"
-    destination: {type: extension, target: "300"}   # 300.yaml starts with a queue step
+kind: InboundRoute
+metadata: { name: support-line, tenant: acme }
+spec:
+  priority: 10
+  did: "+31201234567"
+  destination: {type: extension, target: "300"}   # extension 300 starts with a queue step
 ```
 
 That is better configuration anyway — the number picks up time conditions and a
 fallback along the way.
 :::
 
-Routes are matched in order. A tenant with a single number usually needs one
-route; a tenant with a block usually adds a `*` catch-all at the end so an
-unmapped number still lands somewhere:
+Routes are matched in `priority` order, ascending. A tenant with a single number
+usually needs one route; a tenant with a block adds a `*` catch-all on a higher
+number so an unmapped number still lands somewhere:
 
 ```yaml
-inbound_routes:
-  - did: "+31201234567"
-    destination: {type: extension, target: "200"}
-  - did: "*"
-    destination: {type: extension, target: "999"}   # everything else
+kind: InboundRoute
+metadata: { name: main-line, tenant: acme }
+spec:
+  priority: 10
+  did: "+31201234567"
+  destination: {type: extension, target: "200"}
+---
+kind: InboundRoute
+metadata: { name: catch-all, tenant: acme }
+spec:
+  priority: 100
+  did: "*"
+  destination: {type: extension, target: "999"}   # everything else
 ```
 
 ## Global overrides
 
-`inbound_overrides` in `lyno.yaml` win over everything a tenant claims. This is
-how a number is redirected without touching the tenant that owns it:
+An `InboundOverride` wins over everything a tenant claims. This is how a number is
+redirected without touching the tenant that owns it:
 
-```yaml title="configs/lyno.yaml"
-inbound_overrides:
-  # hand acme's number to globex's extension 900
-  - did: "+31201234567"
-    tenant: globex
-    destination: {type: extension, target: "900"}
-
-  # only reassign the tenant; globex's own inbound routes then decide
-  - did: "+31201234599"
-    tenant: globex
-
-  # catch-all for numbers no tenant claims
-  - did: "*"
-    tenant: acme
-    destination: {type: extension, target: "999"}
+```yaml
+# Hand acme's number to globex's extension 900.
+configVersion: lyno/v1
+kind: InboundOverride
+metadata:
+  name: acme-main-to-globex
+spec:
+  priority: 10
+  did: "+31201234567"
+  tenant: globex
+  destination: {type: extension, target: "900"}
+---
+# Only reassign the tenant; globex's own inbound routes then decide.
+configVersion: lyno/v1
+kind: InboundOverride
+metadata:
+  name: reassign-234599
+spec:
+  priority: 20
+  did: "+31201234599"
+  tenant: globex
+---
+# Catch-all for numbers no tenant claims.
+configVersion: lyno/v1
+kind: InboundOverride
+metadata:
+  name: unclaimed
+spec:
+  priority: 100
+  did: "*"
+  tenant: acme
+  destination: {type: extension, target: "999"}
 ```
 
 | Field | Required | Meaning |
 | --- | --- | --- |
+| `priority` | no | Ascending; ties break on `metadata.name`. A catch-all belongs last. |
 | `did` | yes | The number, or `*` as a global catch-all. |
 | `tenant` | yes | The tenant that will handle the call. |
 | `destination` | no | Pins the destination. Without it, the tenant's own inbound routes run. |
@@ -132,34 +184,46 @@ An override's `destination` is delivered by the same code as a tenant's, so the
 [same two types](#destination-types) are the ones that work.
 
 An override is the right tool for temporary redirects — porting a number,
-covering an outage, moving a customer — because it is one entry in one file and
-leaves both tenants' configuration intact.
+covering an outage, moving a customer — because it is one document you can add and
+delete, leaving both tenants' configuration intact.
 
 ## Worked example
 
 Two tenants, one shared carrier:
 
-```yaml title="configs/lyno.yaml"
-trunks:
-  - name: carrier
-    host: sip.provider.example
-
-inbound_overrides:
-  - did: "+31201234567"
-    tenant: globex
-    destination: {type: extension, target: "900"}
-```
-
-```yaml title="configs/tenants/acme/tenant.yaml"
-name: acme
-domains: [acme.pbx.example.com]
-dids:
-  numbers: ["+31201234567", "+31201234568"]
-inbound_routes:
-  - did: "*"
-    destination: {type: extension, target: "200"}
+```yaml
+configVersion: lyno/v1
+kind: Trunk
+metadata: { name: carrier }
+spec:
+  host: sip.provider.example
+---
+configVersion: lyno/v1
+kind: InboundOverride
+metadata: { name: acme-main-to-globex }
+spec:
+  priority: 10
+  did: "+31201234567"
+  tenant: globex
+  destination: {type: extension, target: "900"}
+---
+configVersion: lyno/v1
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  dids:
+    numbers: ["+31201234567", "+31201234568"]
+---
+configVersion: lyno/v1
+kind: InboundRoute
+metadata: { name: catch-all, tenant: acme }
+spec:
+  priority: 100                # behind anything more specific
+  did: "*"
+  destination: {type: extension, target: "200"}
 ```
 
 A call to `+31201234568` reaches acme extension 200 through the catch-all. A
 call to `+31201234567` — which acme also claims — is taken by the override and
-lands on globex extension 900 instead. Nothing in acme's file changed.
+lands on globex extension 900 instead. Nothing in acme's own documents changed.

@@ -2,49 +2,58 @@
 id: overview
 title: Dialplan overview
 sidebar_position: 1
-description: One file per extension, an ordered list of steps, and the fall-through rule that makes it useful.
+description: One document per extension, an ordered list of steps, and the fall-through rule that makes it useful.
 ---
 
 # Dialplan overview
 
-Every extension is its own file under the tenant's `extensions/` directory. An
-extension is an **ordered list of steps** that runs top to bottom.
+One `Extension` document is one dialplan: an **ordered list of steps** that runs
+top to bottom. `metadata.name` is the number it answers on.
 
-```yaml title="configs/tenants/acme/extensions/200.yaml"
-extension: "200"
-name: "Support follow-me"
-steps:
-  - id: greeting
-    type: play
-    file: ../../../sounds/welcome.wav
-    when:
-      days: [mon, tue, wed, thu, fri]
-      hours: "09:00-17:30"
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  description: Support follow-me
+  steps:
+    - id: greeting
+      type: play
+      file: ../sounds/welcome.wav
+      when:
+        days: [mon, tue, wed, thu, fri]
+        hours: "09:00-17:30"
 
-  - id: follow-me
-    type: dial
-    moh: default
-    target:
-      kind: followme
-      stages:
-        - targets: ["101"]
-          timeout: 15s
-        - targets: ["100", "external:0612345678"]
-          timeout: 25s
+    - id: follow-me
+      type: dial
+      moh: default
+      target:
+        kind: followme
+        stages:
+          - targets: ["101"]
+            timeout: 15s
+          - targets: ["100", "external:0612345678"]
+            timeout: 25s
 
-  - id: nobody-home
-    type: play
-    file: ../../../sounds/closed.wav
+    - id: nobody-home
+      type: play
+      file: ../sounds/closed.wav
 
-  - id: done
-    type: hangup
+    - id: done
+      type: hangup
 ```
 
-| Key | Required | Meaning |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `extension` | yes | The number this plan answers for. |
-| `name` | no | Label shown in the editor and in logs. |
-| `steps` | yes | Ordered steps. |
+| `metadata.name` | yes | The number this plan answers for. |
+| `metadata.tenant` | yes | The tenant it belongs to. |
+| `spec.description` | no | Label shown in the editor and in logs. |
+| `spec.steps` | yes | Ordered steps. At least one is required. |
+
+Steps stay a list inside the document rather than becoming documents of their own:
+they are a sequence by nature, and one plan is one thing to read.
 
 ## The execution rules
 
@@ -97,44 +106,47 @@ Every step also accepts an optional `id` (used in logs) and an optional `when`
 [time condition](./time-conditions.md). Full details in
 [Step types](./steps.md).
 
-`dnd` and `forward` are why a feature code is an ordinary extension: the
-`extension:` field inside a dialplan file is the number, not the filename, so a
-plan can answer on `*78`.
+`dnd` and `forward` are why a feature code is an ordinary extension: nothing
+restricts `metadata.name` to digits, so a plan can answer on `*78`.
 
 ## Common shapes
 
 ### A simple extension
 
 ```yaml
-extension: "100"
-name: Alice
-steps:
-  - id: ring
-    type: dial
-    timeout: 30s
-    target: {kind: endpoint, endpoint: "100"}
+kind: Extension
+metadata: { name: "100", tenant: acme }
+spec:
+  description: Alice
+  steps:
+    - id: ring
+      type: dial
+      timeout: 30s
+      target: {kind: endpoint, endpoint: "100"}
 ```
 
 ### Office hours, with an out-of-hours announcement
 
 ```yaml
-extension: "200"
-name: Reception
-steps:
-  - id: open
-    type: dial
-    timeout: 25s
-    when:
-      days: [mon, tue, wed, thu, fri]
-      hours: "09:00-17:00"
-    target: {kind: ring_group, group: reception}
+kind: Extension
+metadata: { name: "200", tenant: acme }
+spec:
+  description: Reception
+  steps:
+    - id: open
+      type: dial
+      timeout: 25s
+      when:
+        days: [mon, tue, wed, thu, fri]
+        hours: "09:00-17:00"
+      target: {kind: ring_group, group: reception}
 
-  - id: closed
-    type: play
-    file: ../../../sounds/closed.wav
+    - id: closed
+      type: play
+      file: ../sounds/closed.wav
 
-  - id: done
-    type: hangup
+    - id: done
+      type: hangup
 ```
 
 Out of hours the `dial` is skipped and the announcement plays. During office
@@ -144,12 +156,14 @@ rule doing the work.
 ### Park the caller on hold
 
 ```yaml
-extension: "700"
-name: Parking
-steps:
-  - id: hold
-    type: moh
-    moh: jazz
+kind: Extension
+metadata: { name: "700", tenant: acme }
+spec:
+  description: Parking
+  steps:
+    - id: hold
+      type: moh
+      moh: jazz
 ```
 
 `moh` never returns while the call is up, so it is effectively terminal.
@@ -157,12 +171,14 @@ steps:
 ### A menu, then a queue, then a mailbox
 
 ```yaml
-extension: "600"
-name: Main line
-steps:
-  - {id: menu,  type: ivr,   menu: main}       # falls through if nobody chooses
-  - {id: wait,  type: queue, queue: support}   # falls through when max_wait runs out
-  - {id: box,   type: voicemail, mailbox: "100"}
+kind: Extension
+metadata: { name: "600", tenant: acme }
+spec:
+  description: Main line
+  steps:
+    - {id: menu,  type: ivr,   menu: main}       # falls through if nobody chooses
+    - {id: wait,  type: queue, queue: support}   # falls through when maxWait runs out
+    - {id: box,   type: voicemail, mailbox: "100"}
 ```
 
 Three steps, no special cases: each falls through when it does not resolve the
@@ -170,7 +186,7 @@ call, exactly like a dial nobody answered.
 
 ## Where the numbers come from
 
-An extension file is reached in three ways:
+An `Extension` document is reached in three ways:
 
 - an [inbound route](../routing/inbound.md) whose destination is this extension;
 - a phone in the same tenant dialling the number;
@@ -179,3 +195,9 @@ An extension file is reached in three ways:
 An extension does not need a matching account. Extension 200 above is an entry
 point with no phone behind it. Conversely, a `dial` target of kind `endpoint`
 must be an **account** extension — that is what validation checks.
+
+When a plan *is* named after an account extension, the plan wins: a phone dialling
+100 runs the `Extension` document called `100` rather than ringing the account
+directly. That is how an extension gets "ring, then voicemail" for internal callers
+as well as external ones — and it is worth knowing before you name a service plan
+after a number somebody already has.

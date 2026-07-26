@@ -1,36 +1,44 @@
 ---
 id: global-config
-title: lyno.yaml
+title: System and global documents
 sidebar_position: 1
-description: Every key of the main configuration file, with defaults and validation rules.
+description: The System singleton and the kinds that carry no tenant, with defaults and validation rules.
 ---
 
-# `lyno.yaml` reference
+# `System` and global documents
 
-The main configuration file holds what every tenant shares. Paths in it resolve
-against the directory containing the file.
+`System` is the one singleton: what every tenant shares. `Trunk`,
+`InboundOverride` and a tenant-less `OutboundRoute` are the other kinds that
+carry no `metadata.tenant`.
+
+Where these documents live carries no meaning — see
+[Documents and paths](../configuration/files-and-paths.md). Every relative path
+resolves against the configuration root, and keys are camelCase throughout.
 
 ```yaml
-sip: {...}
-media: {...}
-moh: {...}
-trunks: [...]
-inbound_overrides: [...]
-outbound_routes: [...]
-default_trunk: carrier
-tenants_dir: tenants
-timezone: Europe/Amsterdam
-allow_inter_tenant: false
-data_dir: /var/lib/lyno
-cdr: {...}
-recording: {...}
-storage: {...}
-voicemail: {...}
-smtp: {...}
-tts: {...}
-api: {...}
-security: {...}
+configVersion: lyno/v1
+kind: System
+spec:
+  sip: {...}
+  media: {...}
+  moh: {...}
+  defaultTrunk: carrier
+  timezone: Europe/Amsterdam
+  allowInterTenant: false
+  dataDir: /var/lib/lyno
+  cdr: {...}
+  recording: {...}
+  storage: {...}
+  voicemail: {...}
+  smtp: {...}
+  tts: {...}
+  api: {...}
+  security: {...}
+  webhooks: {...}
 ```
+
+`System` takes no `metadata` — it is a singleton, so it needs no name. A second
+`System` document is a duplicate and is refused.
 
 ## Top level
 
@@ -39,14 +47,10 @@ security: {...}
 | `sip` | object | see below | SIP listeners and identity. |
 | `media` | object | see below | Codecs and RTP. |
 | `moh` | object | — | Global music-on-hold classes. |
-| `trunks` | list | — | Carrier trunks. |
-| `inbound_overrides` | list | — | DID redirects that beat every tenant claim. |
-| `outbound_routes` | list | — | Fallback outbound routes, tried after a tenant's. |
-| `default_trunk` | string | — | Trunk used when no route matches. The number is sent unchanged. |
-| `tenants_dir` | string | `tenants` | Directory of tenant subdirectories. |
+| `defaultTrunk` | string | — | Trunk used when no route matches. The number is sent unchanged. |
 | `timezone` | string | `Local` | IANA timezone for time conditions, unless a tenant or condition overrides it. |
-| `allow_inter_tenant` | bool | `false` | Ceiling for [inter-tenant calling](../routing/inter-tenant.md). |
-| `data_dir` | path | — | The writable tree. See [The data directory](../configuration/data-directory.md). |
+| `allowInterTenant` | bool | `false` | Ceiling for [inter-tenant calling](../routing/inter-tenant.md). |
+| `dataDir` | path | — | The writable tree. See [The data directory](../configuration/data-directory.md). |
 | `cdr` | object | off | [Call logs](../operations/call-logs.md). |
 | `recording` | object | off | [Call recording](../operations/recording.md). |
 | `storage` | object | — | Object storage for recordings. |
@@ -55,30 +59,103 @@ security: {...}
 | `tts` | object | — | [Prompt generation](../operations/prompts.md). |
 | `api` | object | off | [Management API](../operations/api.md). |
 | `security` | object | off | [The security guard](../operations/security.md). |
+| `webhooks` | object | — | Delivery defaults for [`Webhook`](./tenant-config.md#webhook) endpoints. |
+| `livekit` | object | — | The LiveKit deployment [mobile apps](../operations/mobile.md) join. A tenant override **replaces** it. |
+
+Carrier trunks, DID redirects and fallback outbound routes are no longer keys
+here: each is its own document, covered below.
+
+## `webhooks`
+
+Global delivery defaults. There is no per-tenant override — how hard the PBX
+tries to deliver is a property of the process, not of the tenant being
+notified.
+
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  webhooks:
+    timeout: 10s
+    maxAttemptAge: 72h
+    concurrency: 8
+```
+
+| Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `timeout` | duration | — | Bounds one delivery attempt, for endpoints that set none. |
+| `maxAttemptAge` | duration | — | Give up on a delivery that has failed this long. |
+| `concurrency` | int | — | In-flight deliveries across all tenants. **Above 64 is refused**: a webhook flood must not starve the process carrying calls. |
+
+The endpoints themselves are [`Webhook` documents](./tenant-config.md#webhook),
+namespaced by tenant.
+
+## `livekit`
+
+The deployment mobile apps join. Present on `System` and overridable by a
+tenant; both are **pointers**, so an override replaces the whole block rather
+than merging field by field — "said nothing" has to stay distinguishable from
+"switched off". No block means the PBX talks to no LiveKit deployment.
+
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  livekit:
+    url: https://lyno.livekit.cloud
+    apiKey: APIxxxxxxxx
+    apiSecretFile: /etc/lyno/secrets/livekit
+    sipHost: sip.lyno.example.com
+    sipPort: 5060
+    sipTransport: udp
+    roomPrefix: lyno-
+    outboundTrunkId: ST_xxxxxxxx
+```
+
+| Key | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `url` | string | yes | The LiveKit deployment. |
+| `apiKey` | string | yes | |
+| `apiSecret` | string | no | Inline. Setting this **and** `apiSecretFile` is refused. |
+| `apiSecretFile` | path | no | Read at startup. |
+| `sipHost` | string | yes | Where the bridge reaches this PBX. |
+| `sipPort` | int | no | Must be in range. |
+| `sipTransport` | string | no | `udp` or `tcp`. **`tls` is refused by name.** |
+| `transportId` | string | no | Pins the SIP leg to a listener from `sip.transports`. |
+| `auth` | object | no | `username`/`password` the bridge authenticates with. |
+| `matchIps` | list | no | Extra source addresses for the bridge. |
+| `roomPrefix` | string | no | Prefix for generated room names. |
+| `outboundTrunkId` | string | no | LiveKit outbound trunk used to call back into the PBX. |
+
+`LYNO_LIVEKIT_API_SECRET` wins over `apiSecretFile`, which wins over
+`apiSecret`. All three empty is valid — the environment may supply it at
+runtime.
+
+See [Mobile apps](../operations/mobile.md) for how the pieces fit together.
 
 ## `sip`
 
 ```yaml
 sip:
-  bind_host: 0.0.0.0
-  bind_port: 5060
+  bindHost: 0.0.0.0
+  bindPort: 5060
   transports: [udp]
-  external_host: 203.0.113.10
-  user_agent: lyno-pbx
-  contact_user: lyno-pbx
+  externalHost: 203.0.113.10
+  userAgent: lyno-pbx
+  contactUser: lyno-pbx
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `bind_host` | string | `0.0.0.0` | Address to listen on. |
-| `bind_port` | int | `5060` | Port to listen on. |
+| `bindHost` | string | `0.0.0.0` | Address to listen on. |
+| `bindPort` | int | `5060` | Port to listen on. |
 | `transports` | list | `[udp]` | See below. |
-| `external_host` | string | — | Address advertised in SIP when the PBX is behind NAT. |
-| `user_agent` | string | `lyno-pbx` | Product token in `User-Agent` and `Server` headers. Setting it empty removes both. |
-| `contact_user` | string | `user_agent` | User part of the `Contact` header the PBX advertises. Also the fallback `From` display name. |
+| `externalHost` | string | — | Address advertised in SIP when the PBX is behind NAT. |
+| `userAgent` | string | `lyno-pbx` | Product token in `User-Agent` and `Server` headers. Setting it empty removes both. |
+| `contactUser` | string | `userAgent` | User part of the `Contact` header the PBX advertises. Also the fallback `From` display name. |
 | `tls` | object | — | Certificates for a `tls` or `wss` listener. **Not applied — see below.** |
 
-`user_agent` and `contact_user` are separate settings because the SIP library
+`userAgent` and `contactUser` are separate settings because the SIP library
 builds the `Contact` from its own name field. Feeding them separately is the
 only way to keep a product name out of the `Contact` while still controlling the
 headers.
@@ -91,15 +168,15 @@ A listener is either a bare protocol name or a mapping:
 sip:
   transports:
     - udp
-    - {id: phones, transport: tcp, bind_port: 5060}
+    - {id: phones, transport: tcp, bindPort: 5060}
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `transport` | string | — | `udp`, `tcp`, `tls` or `wss`. Required. |
-| `id` | string | the protocol name | Names the listener so a trunk can pin to it with `transport_id`. A second listener of the same protocol becomes `tcp-2`. |
-| `bind_host` | string | `sip.bind_host` | |
-| `bind_port` | int | `sip.bind_port`, or `5061` for `tls` and `443` for `wss` | |
+| `id` | string | the protocol name | Names the listener so a trunk can pin to it with `transportId`. A second listener of the same protocol becomes `tcp-2`. |
+| `bindHost` | string | `sip.bindHost` | |
+| `bindPort` | int | `sip.bindPort`, or `5061` for `tls` and `443` for `wss` | |
 | `srtp` | string | `off` | `off`, `sdes` or `dtls`. **Not applied — see below.** |
 
 A listener written as a bare string is written back as a bare string, so the
@@ -109,7 +186,7 @@ editor round-trips a file nobody changed.
 Validation demands a certificate in `sip.tls` for a `tls` or `wss` listener, and
 the certificate is then never handed to the SIP stack: the listener is built with
 no TLS configuration and **fails to bind**. `srtp:` on a transport and
-`media.savp_profile` are accepted, reported in the `-validate` summary, and never
+`media.savpProfile` are accepted, reported in the `-validate` summary, and never
 applied — every call is plain RTP.
 
 Use `udp` or `tcp`. Details on [the security page](../operations/security.md#tls-and-srtp-listeners-do-not-work).
@@ -118,27 +195,27 @@ Use `udp` or `tcp`. Details on [the security page](../operations/security.md#tls
 ### `sip.tls`
 
 Validated, and only actually used by [`api.tls`](#api). Listed for completeness:
-`cert_file`, `key_file`, `certificates[]` (`cert_file` + `key_file` pairs
-selected by SNI), `client_ca_file` (mutual TLS, all or nothing), `min_version`
-(`1.2` or `1.3`, default `1.2`) and `reload_every` (default one minute).
+`certFile`, `keyFile`, `certificates[]` (`certFile` + `keyFile` pairs
+selected by SNI), `clientCaFile` (mutual TLS, all or nothing), `minVersion`
+(`1.2` or `1.3`, default `1.2`) and `reloadEvery` (default one minute).
 
 ## `media`
 
 ```yaml
 media:
   codecs: [alaw, ulaw]
-  rtp_port_min: 10000
-  rtp_port_max: 20000
-  external_ip: 203.0.113.10
+  rtpPortMin: 10000
+  rtpPortMax: 20000
+  externalIp: 203.0.113.10
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `codecs` | list | `[alaw, ulaw]` | Only `alaw` and `ulaw` are supported. Offered identically on both legs — there is no transcoding. RFC 2833 telephone-event is always added, since every keypad feature depends on it. |
-| `rtp_port_min` | int | library default | Must be set together with `rtp_port_max`. |
-| `rtp_port_max` | int | library default | Must be greater than `rtp_port_min`. |
-| `external_ip` | string | — | Address advertised in SDP when the PBX is behind NAT. |
-| `savp_profile` | string | — | `always` or `mirror`. **Validated and never applied.** |
+| `rtpPortMin` | int | library default | Must be set together with `rtpPortMax`. |
+| `rtpPortMax` | int | library default | Must be greater than `rtpPortMin`. |
+| `externalIp` | string | — | Address advertised in SDP when the PBX is behind NAT. |
+| `savpProfile` | string | — | `always` or `mirror`. **Validated and never applied.** |
 
 ## `moh`
 
@@ -156,52 +233,68 @@ moh:
 
 All files must be [8 kHz mono 16-bit PCM WAV](../dialplans/audio.md).
 
-## `trunks[]`
+## `Trunk`
+
+A carrier. `metadata.name` is the trunk name that routes and `defaultTrunk`
+refer to.
 
 ```yaml
-trunks:
-  - name: carrier
-    tenant: acme
-    host: sip.provider.example
-    port: 5060
-    transport: udp
-    auth: {username: "...", password: "..."}
-    registration: {enabled: true, expiry: 5m, contact_user: "..."}
-    inbound: {match_ips: ["198.51.100.7"], auto_ips: true}
-    caller_id: {number: "+31201234567", name: Acme}
+configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: carrier
+spec:
+  tenant: acme
+  host: sip.provider.example
+  port: 5060
+  transport: udp
+  auth: {username: "...", password: "..."}
+  registration: {enabled: true, expiry: 5m, contactUser: "..."}
+  inbound: {matchIps: ["198.51.100.7"], autoIps: true}
+  callerId: {number: "+31201234567", name: Acme}
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `name` | string | — | Required, unique. Referenced by routes and `default_trunk`. |
 | `host` | string | — | Required. Hostname or IP. |
 | `tenant` | string | — | Pins every inbound call on this trunk to one tenant. Must exist. |
 | `port` | int | `5060` | |
 | `transport` | string | `udp` | `udp` or `tcp`. |
-| `transport_id` | string | — | Pins outgoing calls to one named listener from `sip.transports`. Must exist. |
+| `transportId` | string | — | Pins outgoing calls to one named listener from `sip.transports`. Must exist. |
 | `auth.username` | string | — | |
 | `auth.password` | string | — | |
 | `registration.enabled` | bool | `false` | Requires `auth`. |
 | `registration.expiry` | duration | `5m` | The re-registration period, not a retry delay. |
-| `registration.contact_user` | string | — | User part of the Contact URI. |
-| `inbound.match_ips` | list | — | Extra source addresses, added to what DNS discovers. |
-| `inbound.auto_ips` | bool | `true` | Resolve `host` (A/AAAA + SIP SRV) to discover source addresses, refreshed every 5 minutes. |
-| `caller_id.number` | string | — | Fallback when the tenant has none. |
-| `caller_id.name` | string | — | |
+| `registration.contactUser` | string | — | User part of the Contact URI. |
+| `inbound.matchIps` | list | — | Extra source addresses, added to what DNS discovers. |
+| `inbound.autoIps` | bool | `true` | Resolve `host` (A/AAAA + SIP SRV) to discover source addresses, refreshed every 5 minutes. |
+| `callerId.number` | string | — | Fallback when the tenant has none. |
+| `callerId.name` | string | — | |
+
+`tenant` is a spec field rather than `metadata.tenant`, because a global trunk
+*reserved* for a tenant is not a trunk that lives inside one.
 
 See [Trunks](../configuration/trunks.md) for the behaviour behind these keys.
 
-## `inbound_overrides[]`
+## `InboundOverride`
+
+Redirects a number regardless of which tenant claims it.
 
 ```yaml
-inbound_overrides:
-  - did: "+31201234567"
-    tenant: globex
-    destination: {type: extension, target: "900"}
+configVersion: lyno/v1
+kind: InboundOverride
+metadata:
+  name: acme-main
+spec:
+  priority: 10
+  did: "+31201234567"
+  tenant: globex
+  destination: {type: extension, target: "900"}
 ```
 
 | Key | Type | Required | Notes |
 | --- | --- | --- | --- |
+| `priority` | int | no | Ascending; ties break on `metadata.name`. A catch-all belongs last. |
 | `did` | string | yes | The number, or `*` as a global catch-all. |
 | `tenant` | string | yes | The tenant that handles the call. |
 | `destination.type` | string | no | Use `extension` or `ring_group`. See below. |
@@ -220,31 +313,41 @@ Point the DID at an `extension` whose plan starts with the step you wanted. See
 [Inbound routing](../routing/inbound.md#destination-types).
 :::
 
-## `outbound_routes[]`
+## `OutboundRoute` (fallback)
+
+An `OutboundRoute` **without** `metadata.tenant` is the global fallback, tried
+when a tenant's own routes match nothing. Leaving the field off is therefore a
+meaningful choice rather than an omission — it is the one kind that may.
 
 ```yaml
-outbound_routes:
-  - name: national
-    pattern: '^0[1-9]\d{8}$'
-    strip: 1
-    prepend: "+31"
-    trunk: carrier
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: national
+spec:
+  priority: 20
+  pattern: '^0[1-9]\d{8}$'
+  strip: 1
+  prepend: "+31"
+  trunk: carrier
 ```
 
 | Key | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `name` | string | yes | Label used in logs. |
+| `priority` | int | no | Ascending; first match wins, so this is load-bearing. |
 | `pattern` | string | yes | Go regular expression. Must compile. Not anchored implicitly. |
 | `strip` | int | no | Digits removed from the front, applied before `prepend`. |
 | `prepend` | string | no | Text put in front of what remains. |
-| `trunk` | string | yes | Must name an existing trunk. |
+| `trunk` | string | yes | Must name an existing `Trunk`. |
+
+The per-tenant form is [documented with the tenant kinds](./tenant-config.md#outboundroute).
 
 See [Outbound routing](../routing/outbound.md).
 
-## `data_dir`
+## `dataDir`
 
 ```yaml
-data_dir: /var/lib/lyno
+dataDir: /var/lib/lyno
 ```
 
 The writable tree. **No default**; required as soon as `cdr`, `recording` or
@@ -262,7 +365,7 @@ cdr:
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `enabled` | bool | `false` | Needs `data_dir`. No per-tenant override exists. |
+| `enabled` | bool | `false` | Needs `dataDir`. No per-tenant override exists. |
 | `retention` | duration | `0` | Zero keeps records forever. Applied by a 24-hour janitor. |
 
 See [Call logs](../operations/call-logs.md).
@@ -274,17 +377,17 @@ recording:
   enabled: true
   mode: all
   storage: local
-  keep_local: true
-  max_pending: 500
+  keepLocal: true
+  maxPending: 500
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `enabled` | bool | `false` | Needs `data_dir`. |
+| `enabled` | bool | `false` | Needs `dataDir`. |
 | `mode` | string | `none` | `none`, `inbound`, `outbound`, `internal` or `all`. |
 | `storage` | string | `local` | `local` or `s3`. `s3` requires a `storage.s3` block. |
-| `keep_local` | bool | `true` | Keep the local copy after a confirmed upload. |
-| `max_pending` | int | `0` (no cap) | Stop recording past this many queued uploads. Only meaningful with `storage: s3`. |
+| `keepLocal` | bool | `true` | Keep the local copy after a confirmed upload. |
+| `maxPending` | int | `0` (no cap) | Stop recording past this many queued uploads. Only meaningful with `storage: s3`. |
 | `retention` | duration | `0` | **Validated and never applied — no janitor exists.** |
 | `beep` | bool | `false` | **Validated and never applied — no tone is played.** |
 
@@ -298,9 +401,9 @@ storage:
   s3:
     bucket: lyno-recordings
     region: eu-central-1
-    path_style: false
+    pathStyle: false
     sse: AES256
-    key_prefix: "{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav"
+    keyPrefix: "{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav"
 ```
 
 | Key | Type | Default | Notes |
@@ -308,37 +411,37 @@ storage:
 | `s3.bucket` | string | — | Required when the block is present. |
 | `s3.region` | string | — | Required unless `endpoint` is set. |
 | `s3.endpoint` | string | — | For a store that is not AWS: MinIO, R2 (region `auto`), Wasabi. |
-| `s3.path_style` | bool | `false` | `true` for MinIO and most self-hosted stores. |
-| `s3.access_key_id` | string | — | Empty falls through to the environment, credentials file or instance role. |
-| `s3.secret_access_key` | string | — | Must be set together with `access_key_id`, or neither. |
-| `s3.session_token` | string | — | |
-| `s3.key_prefix` | string | `{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav` | Tokens `{tenant} {callid} {ext} {kind} {yyyy} {mm} {dd} {HH} {MM}`, case-sensitive. An unknown token is a validation error. |
-| `s3.sse` | string | — | Empty, `AES256`, or `aws:kms` with `kms_key_id`. |
-| `s3.kms_key_id` | string | — | Required for `sse: aws:kms`. |
-| `s3.storage_class` | string | — | Omitted from the request when empty. |
+| `s3.pathStyle` | bool | `false` | `true` for MinIO and most self-hosted stores. |
+| `s3.accessKeyId` | string | — | Empty falls through to the environment, credentials file or instance role. |
+| `s3.secretAccessKey` | string | — | Must be set together with `accessKeyId`, or neither. |
+| `s3.sessionToken` | string | — | |
+| `s3.keyPrefix` | string | `{tenant}/recordings/{yyyy}/{mm}/{dd}/{callid}.wav` | Tokens `{tenant} {callid} {ext} {kind} {yyyy} {mm} {dd} {HH} {MM}`, case-sensitive. An unknown token is a validation error. |
+| `s3.sse` | string | — | Empty, `AES256`, or `aws:kms` with `kmsKeyId`. |
+| `s3.kmsKeyId` | string | — | Required for `sse: aws:kms`. |
+| `s3.storageClass` | string | — | Omitted from the request when empty. |
 | `s3.timeout` | duration | — | |
-| `s3.max_retry_age` | duration | — | **Validated and never applied — the queue uses a fixed seven days.** |
+| `s3.maxRetryAge` | duration | — | **Validated and never applied — the queue uses a fixed seven days.** |
 
 ## `voicemail`
 
 ```yaml
 voicemail:
   enabled: true
-  max_message: 3m
-  min_message: 2s
-  silence_timeout: 8s
+  maxMessage: 3m
+  minMessage: 2s
+  silenceTimeout: 8s
   retention: 2160h
-  prompts_dir: ../sounds/prompts/en
+  promptsDir: ../sounds/prompts/en
 ```
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `enabled` | bool | `false` | Needs `data_dir`. |
-| `max_message` | duration | `3m` | Overridable per mailbox. |
-| `min_message` | duration | `0` | Anything shorter is discarded, not stored. Must not exceed `max_message`. |
-| `silence_timeout` | duration | `0` (off) | Stops the recording after continuous silence. |
+| `enabled` | bool | `false` | Needs `dataDir`. |
+| `maxMessage` | duration | `3m` | Overridable per mailbox. |
+| `minMessage` | duration | `0` | Anything shorter is discarded, not stored. Must not exceed `maxMessage`. |
+| `silenceTimeout` | duration | `0` (off) | Stops the recording after continuous silence. |
 | `retention` | duration | `0` | Zero keeps messages forever. Applied by a 24-hour janitor. |
-| `prompts_dir` | path | — | The spoken fragments the retrieval menu assembles. |
+| `promptsDir` | path | — | The spoken fragments the retrieval menu assembles. |
 | `mwi` | bool | `true` | **Validated and never applied — there is no NOTIFY sender.** |
 
 See [Voicemail](../dialplans/voicemail.md).
@@ -353,7 +456,7 @@ smtp:
   username: pbx@example.com
   password: "change-me"
   from: Lyno PBX <pbx@example.com>
-  max_attach: 5m
+  maxAttach: 5m
 ```
 
 | Key | Type | Default | Notes |
@@ -365,11 +468,11 @@ smtp:
 | `password` | string | — | |
 | `from` | string | — | An RFC 5322 address, so `Lyno PBX <pbx@example.com>` is valid. |
 | `timeout` | duration | `30s` | Bounds the whole conversation. |
-| `max_attach` | duration | `0` (no limit) | A longer message is notified without the recording. |
+| `maxAttach` | duration | `0` (no limit) | A longer message is notified without the recording. |
 | `subject` | string | built-in | `text/template`. |
 | `body` | string | built-in | `text/template`. |
 | `helo` | string | — | |
-| `insecure_skip_verify` | bool | `false` | Accepts an unverifiable certificate. A footgun outside an internal relay. |
+| `insecureSkipVerify` | bool | `false` | Accepts an unverifiable certificate. A footgun outside an internal relay. |
 
 Overridable per tenant, field by field. Template variables are listed under
 [Voicemail](../dialplans/voicemail.md#templates).
@@ -379,7 +482,7 @@ Overridable per tenant, field by field. Template variables are listed under
 ```yaml
 tts:
   provider: elevenlabs
-  api_key_file: /etc/lyno/elevenlabs.key
+  apiKeyFile: /etc/lyno/elevenlabs.key
   voice: mwkFMsRX1kc5niMwNsbT
   model: eleven_multilingual_v2
 ```
@@ -387,12 +490,12 @@ tts:
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `provider` | string | — | Only `elevenlabs` is accepted, and nothing dispatches on it. |
-| `api_key` | string | — | The worst of the three sources — `configs/` is usually in version control. |
-| `api_key_file` | path | — | The file's contents. |
+| `apiKey` | string | — | The worst of the three sources — `configs/` is usually in version control. |
+| `apiKeyFile` | path | — | The file's contents. |
 | `voice` | string | — | Default voice, overridden by the manifest and `-voice`. |
 | `model` | string | `eleven_multilingual_v2` | |
 
-`LYNO_ELEVENLABS_API_KEY` wins over `api_key_file`, which wins over `api_key`.
+`LYNO_ELEVENLABS_API_KEY` wins over `apiKeyFile`, which wins over `apiKey`.
 Only ever used by `-tts`; the running PBX never calls the API. See
 [Prompt audio](../operations/prompts.md).
 
@@ -401,10 +504,10 @@ Only ever used by `-tts`; the running PBX never calls the API. See
 ```yaml
 api:
   enabled: true
-  bind_host: 127.0.0.1
-  bind_port: 8080
-  rate_limit: {requests_per_minute: 120, burst: 20}
-  cors: {allowed_origins: []}
+  bindHost: 127.0.0.1
+  bindPort: 8080
+  rateLimit: {requestsPerMinute: 120, burst: 20}
+  cors: {allowedOrigins: []}
   recordings: {presign: false}
   tokens:
     - name: monitoring
@@ -417,14 +520,14 @@ api:
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
 | `enabled` | bool | `false` | A disabled block is not validated at all. |
-| `bind_host` | string | `127.0.0.1` | Anything not loopback requires `api.tls`. |
-| `bind_port` | int | **none** | Zero binds an ephemeral port the OS picks. Always set one. |
+| `bindHost` | string | `127.0.0.1` | Anything not loopback requires `api.tls`. |
+| `bindPort` | int | **none** | Zero binds an ephemeral port the OS picks. Always set one. |
 | `tls` | object | — | Same shape as [`sip.tls`](#siptls). This one is actually used. |
-| `rate_limit.requests_per_minute` | float | `300` | |
-| `rate_limit.burst` | float | `60` | **Ignored unless `requests_per_minute` is set too.** |
-| `cors.allowed_origins` | list | — | Exact strings, no wildcard. Empty disables CORS entirely. |
+| `rateLimit.requestsPerMinute` | float | `300` | |
+| `rateLimit.burst` | float | `60` | **Ignored unless `requestsPerMinute` is set too.** |
+| `cors.allowedOrigins` | list | — | Exact strings, no wildcard. Empty disables CORS entirely. |
 | `recordings.presign` | bool | `false` | **Turning it on makes every recording download fail.** |
-| `recordings.presign_ttl` | duration | `15m` | Inert, for the same reason. |
+| `recordings.presignTtl` | duration | `15m` | Inert, for the same reason. |
 | `tokens` | list | — | At least one is required when enabled. |
 
 ### `api.tokens[]`
@@ -446,15 +549,15 @@ Exactly one of `token` and `hash`; two tokens may not share a secret. See
 ```yaml
 security:
   enabled: true
-  packet_rate: 50
-  packet_burst: 200
-  auth_failures: 5
-  auth_window: 10m
-  ban_duration: 10m
-  ban_max: 24h
-  max_tracked: 20000
-  max_datagram: 9000
-  trust_loopback: true
+  packetRate: 50
+  packetBurst: 200
+  authFailures: 5
+  authWindow: 10m
+  banDuration: 10m
+  banMax: 24h
+  maxTracked: 20000
+  maxDatagram: 9000
+  trustLoopback: true
   allow: ["203.0.113.0/24"]
   deny: ["198.51.100.9"]
 ```
@@ -462,26 +565,26 @@ security:
 | Key | Type | Default | Enforced | Notes |
 | --- | --- | --- | --- | --- |
 | `enabled` | bool | `false` | yes | Everything below already has a default. |
-| `packet_rate` | float | `50` | yes | Sustained packets per second, per source. |
-| `packet_burst` | float | `200` | yes | Raised to `packet_rate` if lower. |
-| `auth_failures` | int | `5` | yes | Within `auth_window`, then a ban. |
-| `auth_window` | duration | `10m` | yes | |
-| `ban_duration` | duration | `10m` | yes | Doubles per repeat offence. Must not exceed `ban_max`. |
-| `ban_max` | duration | `24h` | yes | |
-| `max_tracked` | int | `20000` | yes | The tracker fails open when full. |
-| `max_datagram` | int | `0` (off) | yes | UDP only. Not validated. |
-| `trust_loopback` | bool | `true` | yes | |
+| `packetRate` | float | `50` | yes | Sustained packets per second, per source. |
+| `packetBurst` | float | `200` | yes | Raised to `packetRate` if lower. |
+| `authFailures` | int | `5` | yes | Within `authWindow`, then a ban. |
+| `authWindow` | duration | `10m` | yes | |
+| `banDuration` | duration | `10m` | yes | Doubles per repeat offence. Must not exceed `banMax`. |
+| `banMax` | duration | `24h` | yes | |
+| `maxTracked` | int | `20000` | yes | The tracker fails open when full. |
+| `maxDatagram` | int | `0` (off) | yes | UDP only. Not validated. |
+| `trustLoopback` | bool | `true` | yes | |
 | `allow` | list | — | yes | Prefixes or bare addresses. Also exempts from banning and throttling. |
 | `deny` | list | — | yes | Deny wins over allow. |
 | `acl.register.{allow,deny}` | list | — | **no** | Validated, never read. |
 | `acl.invite.{allow,deny}` | list | — | **no** | Validated, never read. |
-| `require_srtp` | bool | `false` | **no** | Validated, never read. |
-| `limits.max_concurrent_calls` | int | — | **no** | The whole `limits` block is inert. |
-| `limits.max_concurrent_per_account` | int | — | **no** | |
-| `limits.max_outbound_per_minute` | float | — | **no** | |
-| `limits.blocked_prefixes` | list | — | **no** | Blocks nothing. |
-| `limits.outbound_minutes_per_hour` | int | — | **no** | |
-| `limits.outbound_minutes_per_month` | int | — | **no** | |
+| `requireSrtp` | bool | `false` | **no** | Validated, never read. |
+| `limits.maxConcurrentCalls` | int | — | yes | Reserved once the tenant is known. |
+| `limits.maxConcurrentPerAccount` | int | — | yes | For an endpoint, only after it authenticated. |
+| `limits.maxOutboundPerMinute` | float | — | yes | |
+| `limits.blockedPrefixes` | list | — | yes | Matched as dialled *and* after `strip`/`prepend`. |
+| `limits.outboundMinutesPerHour` | int | — | partly | Counted in memory; restarts at zero. |
+| `limits.outboundMinutesPerMonth` | int | — | partly | Counted in memory; restarts at zero. |
 
 See [The security guard](../operations/security.md), which explains what the
 enforced half actually does.
@@ -495,37 +598,37 @@ number is invalid. There is **no day unit**, so ninety days is `2160h`.
 
 The whole tree is checked at load, and every problem is reported:
 
-- `media`: unsupported codec; only one RTP bound set; `rtp_port_max` ≤
-  `rtp_port_min`; `savp_profile` that is not `always` or `mirror`.
+- `media`: unsupported codec; only one RTP bound set; `rtpPortMax` ≤
+  `rtpPortMin`; `savpProfile` that is not `always` or `mirror`.
 - `sip.transports`: unsupported transport; an `srtp` mode that is not `off`,
   `sdes` or `dtls`; a `tls`/`wss` listener or `srtp: dtls` with no certificate in
   `sip.tls`; two listeners binding the same address; a duplicate `id`.
-- `sip.tls`: a certificate missing `cert_file` or `key_file`; a `min_version`
+- `sip.tls`: a certificate missing `certFile` or `keyFile`; a `minVersion`
   that is not `1.2` or `1.3`.
 - `trunks`: missing `name` or `host`; duplicate name; unknown `tenant`;
-  `registration.enabled` without `auth`; unknown `transport_id`.
+  `registration.enabled` without `auth`; unknown `transportId`.
 - `outbound_routes`: pattern that does not compile; unknown `trunk`.
-- `data_dir`: absent while call logs, recordings or voicemail are enabled. The
+- `dataDir`: absent while call logs, recordings or voicemail are enabled. The
   directory itself is never stat'ed — `-validate` has to pass in CI and against a
   read-only mount.
 - `recording`: an invalid `mode` or `storage`; a negative `retention` or
-  `max_pending`; `storage: s3` with no `storage.s3` block.
+  `maxPending`; `storage: s3` with no `storage.s3` block.
 - `storage.s3`: missing `bucket`; neither `region` nor `endpoint`; an unknown
-  `key_prefix` token, a leading `/` or a `..`; an invalid `sse`, or `aws:kms`
-  without `kms_key_id`; one of `access_key_id`/`secret_access_key` without the
+  `keyPrefix` token, a leading `/` or a `..`; an invalid `sse`, or `aws:kms`
+  without `kmsKeyId`; one of `accessKeyId`/`secretAccessKey` without the
   other.
-- `voicemail`: negative durations; `min_message` longer than `max_message`; a
-  `prompts_dir` that is not a readable directory.
+- `voicemail`: negative durations; `minMessage` longer than `maxMessage`; a
+  `promptsDir` that is not a readable directory.
 - `smtp`: an invalid `security`; a `from` that is not an address; a `host` with
   no `from`; a `subject` or `body` that is not a valid template.
 - `tts`: an unknown `provider`.
-- `api` (only when enabled): no tokens; a non-loopback `bind_host` without
-  `api.tls`; `api.tls` with no certificate pair; a `bind_port` out of range; a
+- `api` (only when enabled): no tokens; a non-loopback `bindHost` without
+  `api.tls`; `api.tls` with no certificate pair; a `bindPort` out of range; a
   token with no name, a duplicate name, both or neither of `token`/`hash`, a
   malformed `hash`, a plaintext token under 32 characters, a shared secret, no
   scopes, an unknown scope, an unknown tenant, or an unparsable `expires`.
-- `security`: negative rates, `auth_failures` or `max_tracked`; `ban_duration`
-  longer than `ban_max`; a malformed prefix in `allow`, `deny` or any `acl` list;
-  negative limits; an empty `blocked_prefixes` entry.
+- `security`: negative rates, `authFailures` or `maxTracked`; `banDuration`
+  longer than `banMax`; a malformed prefix in `allow`, `deny` or any `acl` list;
+  negative limits; an empty `blockedPrefixes` entry.
 - Across tenants: a domain claimed twice; a DID claimed twice.
 - Per tenant: see the [tenant reference](./tenant-config.md).

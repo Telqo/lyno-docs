@@ -109,27 +109,35 @@
   text-decoration: none;
 }
 
-.seg {
-  opacity: 0;
-  transform: translateY(0.3em);
-  animation: segIn 420ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
-  animation-delay: calc(250ms + var(--i) * 160ms);
-}
-
-.seg_dim {
+/* `kind:` stays put; the value swaps underneath it. min-width keeps the chip
+   from resizing on every tick — InboundOverride is the widest value. */
+.chipKey {
   color: rgb(191 219 254 / 50%);
+  margin-right: 0.6ch;
 }
 
-.seg_tenant {
-  color: #93c5fd;
-}
-
-.seg_file {
+.chipKind {
+  display: inline-block;
+  min-width: 15.5ch; /* InboundOverride, the widest kind — keeps it from jumping */
+  text-align: left;
   color: #fff;
+  animation: kindIn 420ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
 
-.path:hover .seg_file {
+.path:hover .chipKind {
   color: #c4b5fd;
+}
+
+@keyframes kindIn {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .caret {
@@ -176,7 +184,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .seg {
+  .chipKind {
     animation: none;
     opacity: 1;
     transform: none;

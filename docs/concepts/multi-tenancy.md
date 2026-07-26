@@ -15,12 +15,16 @@ globally, and are isolated in everything else.
 
 Both must be configured, because they answer two different questions:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-name: acme
-domains: [acme.pbx.example.com]     # which tenant is this phone?
-dids:
-  numbers: ["+31201234567"]         # which tenant is this incoming call for?
-  patterns: ['^\+312012345\d{2}$']
+```yaml
+configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example.com]     # which tenant is this phone?
+  dids:
+    numbers: ["+31201234567"]         # which tenant is this incoming call for?
+    patterns: ['^\+312012345\d{2}$']
 ```
 
 - **`domains`** attribute an *endpoint* to a tenant. A phone registers as
@@ -51,11 +55,11 @@ removed as a unit.
 
 | Shared | Per tenant |
 | --- | --- |
-| SIP listeners (`bind_host`, `bind_port`, transports) | Domains and DIDs |
+| SIP listeners (`bindHost`, `bindPort`, transports) | Domains and DIDs |
 | Media settings (codecs, RTP port range) | Accounts and extensions |
 | Carrier trunks | Ring groups |
 | Global inbound overrides | Inbound routes |
-| Global outbound routes and `default_trunk` | Outbound routes (tried first) |
+| Global outbound routes and `defaultTrunk` | Outbound routes (tried first) |
 | Global music-on-hold classes | Music-on-hold classes (add to and override the global ones) |
 | Global timezone | Timezone (overrides the global one) |
 
@@ -69,11 +73,14 @@ the global one key by key.
 By default a trunk is shared, and the DID decides who an inbound call belongs
 to. Naming a tenant on the trunk pins it instead:
 
-```yaml title="configs/lyno.yaml"
-trunks:
-  - name: acme-only
-    tenant: acme
-    host: sip.provider-b.example
+```yaml
+configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: acme-only
+spec:
+  tenant: acme                 # a spec field, not metadata: the trunk stays global
+  host: sip.provider-b.example
 ```
 
 Every inbound call on that trunk is now `acme`'s, whatever number it arrives on.
@@ -86,15 +93,18 @@ Off by default, and it takes two switches to enable — see
 
 ## Adding a tenant
 
-1. Create `configs/tenants/<name>/tenant.yaml` with at least a `domains` entry.
-   The tenant's `name` defaults to the directory name if omitted.
-2. Create `configs/tenants/<name>/extensions/` with one file per extension.
-3. Claim the tenant's numbers under `dids`, or add a global
-   `inbound_overrides` entry pointing at them.
-4. Validate (`-validate`) and restart the PBX.
+1. Add a `Tenant` document with at least one entry under `domains`.
+2. Add an `Account` document per phone, each carrying `metadata.tenant: <name>`.
+3. Add `Extension` documents for the numbers that need more than ringing.
+4. Claim the tenant's numbers under `dids` and add an `InboundRoute` per number,
+   or point an `InboundOverride` at them.
+5. Validate (`-validate`) and restart the PBX.
 
-:::caution[Tenant files hold real passwords]
-`tenant.yaml` contains SIP account passwords in plain text. Lyno writes
-configuration files with mode `0600`; keep them out of anything public and
-treat the directory as a secret.
+Where you put those documents is up to you: one file per tenant reads well and
+`lyno -configure` will keep writing each one back where it found it.
+
+:::caution[These documents hold real passwords]
+`Account` documents contain SIP passwords in plain text, and `Mailbox` documents
+contain PINs. Lyno writes configuration files with mode `0600`; keep them out of
+anything public and treat every file holding them as a secret.
 :::

@@ -12,7 +12,7 @@ distinction is where the definition lives:
 
 | | Ring group | Follow-me |
 | --- | --- | --- |
-| Defined in | `tenant.yaml`, named and reusable | inline in the `dial` step |
+| Defined in | a `RingGroup` document, named and reusable | inline in the `dial` step |
 | Shape | one list, rung simultaneously or one by one | ordered stages, each a parallel list |
 | Per-target timing | one timeout for the whole group | a timeout per stage |
 | Reachable from | dialplan steps and inbound routes | dialplan steps only |
@@ -21,17 +21,26 @@ In both, **the first answer wins and the remaining legs are cancelled**.
 
 ## Ring groups
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-ring_groups:
-  support:
-    strategy: simultaneous
-    targets: ["100", "101", "external:0612345678"]
-    timeout: 30s
-
-  escalation:
-    strategy: sequential
-    targets: ["101", "100", "external:0612345678"]
-    timeout: 15s
+```yaml
+configVersion: lyno/v1
+kind: RingGroup
+metadata:
+  name: support
+  tenant: acme
+spec:
+  strategy: simultaneous
+  targets: ["100", "101", "external:0612345678"]
+  timeout: 30s
+---
+configVersion: lyno/v1
+kind: RingGroup
+metadata:
+  name: escalation
+  tenant: acme
+spec:
+  strategy: sequential
+  targets: ["101", "100", "external:0612345678"]
+  timeout: 15s
 ```
 
 | Field | Required | Meaning |
@@ -61,9 +70,14 @@ A `timeout` on the step overrides the group's. Without either, the default is
 A ring group is also a valid inbound route destination:
 
 ```yaml
-inbound_routes:
-  - did: "+31201234568"
-    destination: {type: ring_group, target: support}
+configVersion: lyno/v1
+kind: InboundRoute
+metadata:
+  name: sales-line
+  tenant: acme
+spec:
+  did: "+31201234568"
+  destination: {type: ring_group, target: support}
 ```
 
 ## Follow-me

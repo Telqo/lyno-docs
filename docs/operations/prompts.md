@@ -90,18 +90,21 @@ skipped, so a rerun costs nothing.
 Read in this order:
 
 1. `LYNO_ELEVENLABS_API_KEY` in the environment;
-2. `tts.api_key_file` in the configuration — the contents of the file;
-3. `tts.api_key` in the configuration.
+2. `tts.apiKeyFile` in the configuration — the contents of the file;
+3. `tts.apiKey` in the configuration.
 
 The third is the worst of the three, because `configs/` is usually under version
 control.
 
-```yaml title="configs/lyno.yaml"
-tts:
-  provider: elevenlabs
-  api_key_file: /etc/lyno/elevenlabs.key
-  voice: mwkFMsRX1kc5niMwNsbT
-  model: eleven_multilingual_v2
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  tts:
+    provider: elevenlabs
+    apiKeyFile: /etc/lyno/elevenlabs.key
+    voice: mwkFMsRX1kc5niMwNsbT
+    model: eleven_multilingual_v2
 ```
 
 **ElevenLabs is the only provider.** `provider` is validated against that one
@@ -125,7 +128,7 @@ audible gap between them.
 
 ## Which prompts are actually used
 
-Voicemail loads its fragments by name from `voicemail.prompts_dir`. A fragment
+Voicemail loads its fragments by name from `voicemail.promptsDir`. A fragment
 that is **absent** is skipped rather than treated as an error, so a partial set
 still announces something; one that is **present and unplayable** fails at
 startup.

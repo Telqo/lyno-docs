@@ -8,29 +8,47 @@ description: SIP credentials, extension numbers, registration and what happens w
 # Accounts and extensions
 
 An **account** is a credential a phone registers with. An **extension** is a
-number inside a tenant, backed by a dialplan file. An account names the
-extension it belongs to, and several accounts may name the same one.
+number inside a tenant. An account names the extension it belongs to, and several
+accounts may name the same one.
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-accounts:
-  - username: alice
-    password: "change-me"
-    extension: "100"
-    display_name: Alice
-  - username: alice-mobile
-    password: "change-me-too"
-    extension: "100"          # same extension: both devices ring
-  - username: bob
-    password: "and-me"
-    extension: "101"
+Each account is its own document, and `metadata.name` is the SIP username:
+
+```yaml
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice
+  tenant: acme
+spec:
+  password: "change-me"
+  extension: "100"
+  displayName: Alice
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice-mobile
+  tenant: acme
+spec:
+  password: "change-me-too"
+  extension: "100"          # same extension: both devices ring
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: bob
+  tenant: acme
+spec:
+  password: "and-me"
+  extension: "101"
 ```
 
 | Field | Required | Purpose |
 | --- | --- | --- |
-| `username` | yes | The SIP username, unique within the tenant. |
+| `metadata.name` | yes | The SIP username, unique within the tenant. |
 | `password` | yes | Digest password, stored in plain text in the file. |
 | `extension` | yes | The extension number this account belongs to. |
-| `display_name` | no | Caller name shown on internal calls. |
+| `displayName` | no | Caller name shown on internal calls. |
 | `record` | no | Overrides the [recording](../operations/recording.md) mode for calls this account answers or places. Unset follows the tenant. |
 
 ## Registration
@@ -71,8 +89,8 @@ Endpoints are dialled at the **source address observed during REGISTER**, not
 the address advertised in the Contact header, because NAT clients advertise
 private addresses. Nothing needs configuring for the phone side of NAT.
 
-If the PBX itself is behind NAT, set `sip.external_host` and
-`media.external_ip` — see [Running behind NAT](../operations/nat.md).
+If the PBX itself is behind NAT, set `sip.externalHost` and
+`media.externalIp` — see [Running behind NAT](../operations/nat.md).
 
 ## Several devices on one extension
 
@@ -91,8 +109,8 @@ to these files:
 
 Both are set by the endpoint itself through
 [feature codes](../dialplans/feature-codes.md), and both are kept in the
-[data directory](./data-directory.md) rather than written back into
-`tenant.yaml`. An extension whose calls are vanishing and whose phone *is*
+[data directory](./data-directory.md) rather than written back into the
+configuration. An extension whose calls are vanishing and whose phone *is*
 registered is the usual sign of one of them being set.
 
 A mailbox is also keyed by account extension — see
@@ -105,25 +123,46 @@ is a dialplan entry point reached from a DID: it plays a greeting and rings
 other extensions, but nothing registers as "200". This is the normal shape for
 hunt groups, out-of-hours announcements and IVR-style entry points.
 
-Conversely, an account whose extension has no dialplan file can register and
-place calls, but calls *to* it have nowhere to go — so give every extension you
-intend to reach a file, even if it holds a single `dial` step:
+Conversely, an account needs no `Extension` document to be reachable. A colleague
+dialling 100 gets the phone directly, and a ring group or follow-me stage can name
+100 as a target, because those resolve against the account roster.
 
-```yaml title="configs/tenants/acme/extensions/100.yaml"
-extension: "100"
-name: Alice
-steps:
-  - id: ring
-    type: dial
-    timeout: 30s
-    target:
-      kind: endpoint
-      endpoint: "100"
+What a plan adds is everything past ringing: a fallback to voicemail, a greeting,
+a time condition. Two places also *require* one — an `InboundRoute` or an IVR
+option of type `extension` must name a dialplan, not a bare account — so give any
+number you deliver a DID to a plan, even if it holds one `dial` step:
+
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "100"
+  tenant: acme
+spec:
+  description: Alice
+  steps:
+    - id: ring
+      type: dial
+      timeout: 30s
+      target:
+        kind: endpoint
+        endpoint: "100"
+    - id: box                 # what the plan is really for
+      type: voicemail
 ```
+
+Naming a plan after an account extension is not a clash: **the plan wins**, for
+internal callers as much as external ones, which is exactly how that extension
+gets voicemail on no answer.
 
 ## Passwords
 
 Passwords are stored in plain text; digest authentication needs them. Lyno
 writes configuration files with mode `0600` and the container image runs as a
-non-root user, but the operational rule is simple: **treat the tenant directory
-as a secret**, and keep it out of any public repository.
+non-root user, but the operational rule is simple: **treat every file holding
+these documents as a secret**, and keep it out of any public repository.
+
+A placeholder like `change-me` is a real credential the moment the PBX is
+reachable, and the guard bans a wrong password rather than a right one. Give every
+account a long random password — including one that exists only to own a shared
+mailbox and that no handset ever registers as.

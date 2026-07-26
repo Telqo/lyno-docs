@@ -2,37 +2,40 @@
 id: tenants
 title: Tenants
 sidebar_position: 2
-description: Writing a tenant.yaml — domains, DIDs, caller ID, timezone and music on hold.
+description: The Tenant document — domains, DIDs, caller ID, timezone and music on hold — and the documents that live inside one.
 ---
 
 # Tenants
 
-A tenant file describes one customer. The minimum is a domain; everything else
-has a global fallback or a default.
+A `Tenant` document describes one customer. The minimum is a domain; everything
+else has a global fallback or a default.
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-name: acme
-description: Acme Industries
-domains:
-  - acme.pbx.example.com
-  - voice.acme.example
+```yaml
+configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme                    # the identifier; it namespaces everything below
+spec:
+  description: Acme Industries
+  domains:
+    - acme.pbx.example.com
+    - voice.acme.example
 
-dids:
-  numbers: ["+31201234567", "+31201234568"]
-  patterns: ['^\+312012345\d{2}$']
+  dids:
+    numbers: ["+31201234567", "+31201234568"]
+    patterns: ['^\+312012345\d{2}$']
 
-caller_id:
-  number: "+31201234567"
-  name: Acme
+  callerId:
+    number: "+31201234567"
+    name: Acme
 
-timezone: Europe/Amsterdam
+  timezone: Europe/Amsterdam
 
-moh:
-  classes:
-    jazz: ../../sounds/moh/jazz.wav
+  moh:
+    classes:
+      jazz: ../sounds/moh/jazz.wav
 
-inter_tenant: [globex]
-extensions_dir: extensions
+  interTenant: [globex]
 ```
 
 ## Domains
@@ -49,6 +52,8 @@ authentication.
 - A tenant may have several domains, which is useful during a migration.
 - Phones must use the domain as their SIP domain and the PBX address as their
   outbound proxy.
+- At least one is required. A tenant with none is a validation error, because
+  nothing could ever be attributed to it.
 
 ## DIDs
 
@@ -62,7 +67,7 @@ The numbers this tenant owns on the shared trunks. `numbers` are exact claims,
 `patterns` are Go regular expressions matched against the called number.
 
 Exact claims are checked before patterns, and a number claimed by two tenants is
-a validation error. A global `inbound_overrides` entry beats both — see
+a validation error. An `InboundOverride` document beats both — see
 [Inbound routing](../routing/inbound.md).
 
 :::tip[Anchor your patterns]
@@ -70,10 +75,14 @@ a validation error. A global `inbound_overrides` entry beats both — see
 hundred numbers; `'\+312012345'` would match any number containing that string.
 :::
 
+Two patterns that overlap cannot be decided statically, so validation lets them
+through and the runtime resolves them by tenant name order. Exact-against-pattern
+clashes *are* caught.
+
 ## Caller ID
 
 ```yaml
-caller_id:
+callerId:
   number: "+31201234567"
   name: Acme
 ```
@@ -82,8 +91,8 @@ Presented on outgoing calls, overriding the trunk's own caller ID. That is what
 lets several tenants share one carrier account and still each present their own
 number.
 
-The resolution order is: the tenant's `caller_id`, then the trunk's
-`caller_id`, then nothing.
+The resolution order is: the tenant's `callerId`, then the trunk's
+`callerId`, then nothing.
 
 ## Timezone
 
@@ -99,48 +108,65 @@ with its own `timezone:` key. Names come from the IANA database.
 
 ```yaml
 moh:
-  default: ../../sounds/moh/acme.wav
+  default: ../sounds/moh/acme.wav
   classes:
-    jazz: ../../sounds/moh/jazz.wav
+    jazz: ../sounds/moh/jazz.wav
 ```
 
 The tenant's classes are layered on top of the global ones, key by key: a class
-name defined in both resolves to the tenant's file. A `dial` or `moh` step then
-refers to a class by name.
+name defined in both resolves to the tenant's file. A `dial`, `moh` or `queue`
+step then refers to a class by name.
 
-Paths resolve against the **tenant directory**.
+Paths resolve against the [configuration root](./files-and-paths.md#the-path-rule),
+like every other path.
 
-## Things a dialplan refers to by name
+:::tip[Name a class after its file]
+`golden-hold: ../sounds/moh/golden-hold.wav` reads better in a dialplan than
+`class2:` does, and a step naming it then says what the caller will hear.
+:::
 
-Queues, IVR menus and mailboxes live on the tenant rather than inside a step, for
-the same reason ring groups do: several dialplans can share one, and a name means
-nothing outside the tenant that defined it.
+## What lives inside a tenant
+
+Accounts, dialplans, ring groups, queues, menus, mailboxes and routes are
+**documents of their own**, tied to this tenant by `metadata.tenant`. They are not
+keys inside the tenant:
 
 ```yaml
-queues:
-  support:
-    strategy: fewestrecent
-    agents: ["100", "101"]
-
-ivr_menus:
-  main:
-    prompt: ../../sounds/menu-main.wav
-    options:
-      "1": {type: extension, target: "200"}
-
-mailboxes:
-  "100":
-    name: Alice
-    pin: "4821"
-    email: alice@example.com
+---
+configVersion: lyno/v1
+kind: Queue
+metadata:
+  name: support               # the name a dialplan refers to
+  tenant: acme                # the namespace it means something in
+spec:
+  strategy: fewestrecent
+  agents: ["100", "101"]
+---
+configVersion: lyno/v1
+kind: Mailbox
+metadata:
+  name: "100"                 # the account extension whose messages it holds
+  tenant: acme
+spec:
+  displayName: Alice
+  pin: "4821"
+  email: alice@example.com
 ```
 
-| Key | Keyed by | Page |
+| Kind | `metadata.name` is | Page |
 | --- | --- | --- |
-| `ring_groups` | a name you choose | [Ring groups](../dialplans/ring-groups.md) |
-| `queues` | a name you choose | [Call queues](../dialplans/queues.md) |
-| `ivr_menus` | a name you choose | [IVR menus](../dialplans/ivr.md) |
-| `mailboxes` | the **account extension** whose messages it holds | [Voicemail](../dialplans/voicemail.md) |
+| `Account` | the SIP username | [Accounts and extensions](./accounts.md) |
+| `Extension` | the number the plan answers on | [Dialplans](../dialplans/overview.md) |
+| `RingGroup` | a name you choose | [Ring groups](../dialplans/ring-groups.md) |
+| `Queue` | a name you choose | [Call queues](../dialplans/queues.md) |
+| `IVRMenu` | a name you choose | [IVR menus](../dialplans/ivr.md) |
+| `Mailbox` | the **account extension** whose messages it holds | [Voicemail](../dialplans/voicemail.md) |
+| `InboundRoute` | a label for the route | [Inbound routing](../routing/inbound.md) |
+| `OutboundRoute` | a label for the route | [Outbound routing](../routing/outbound.md) |
+
+A queue, a menu or a mailbox is a document rather than a field on the tenant for
+the same reason a ring group is: several dialplans can share one, and a name means
+nothing outside the tenant that defined it.
 
 ## Overriding the global blocks
 
@@ -148,33 +174,31 @@ A tenant may override `recording`, `storage`, `voicemail`, `smtp` and `security`
 field by field — a key it does not mention keeps the global value:
 
 ```yaml
-voicemail:
-  max_message: 5m         # this tenant only
-
-smtp:
-  from: Acme Phones <phones@acme.example>
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  voicemail:
+    maxMessage: 5m            # this tenant only
+  smtp:
+    from: Acme Phones <phones@acme.example>
 ```
 
-Not all of them take effect. `storage` and `security` are merged and then
+Not all of them take effect. `storage` and `security.acl` are merged and then
 ignored, and only `enabled` and `mode` are honoured from `recording`. The
 [reference](../reference/tenant-config.md#overrides-of-the-global-blocks) has the
 table.
 
-A tenant can also take a `data_dir` of its own instead of a subdirectory of the
+A tenant can also take a `dataDir` of its own instead of a subdirectory of the
 global one — see [The data directory](./data-directory.md).
 
 ## Other keys
 
 | Key | Purpose |
 | --- | --- |
-| `name` | The tenant's identifier. Defaults to the directory name. |
 | `description` | Free text, shown in the editor. |
-| `accounts` | SIP accounts — see [Accounts and extensions](./accounts.md). |
-| `inbound_routes` | DID → destination inside this tenant. |
-| `outbound_routes` | Tried before the global routes. |
-| `inter_tenant` | Tenants this one may dial directly. |
-| `extensions_dir` | Where the dialplan files live. Defaults to `extensions`. |
-| `feature_codes` | Validated, and **not dispatched on** — see [Feature codes](../dialplans/feature-codes.md#the-feature_codes-block-is-not-a-dispatcher). |
+| `interTenant` | Tenants this one may dial directly. Needs the global `allowInterTenant`. |
+| `featureCodes` | Validated, and **not dispatched on** — see [Feature codes](../dialplans/feature-codes.md#the-featurecodes-block-is-not-a-dispatcher). |
 
 The full key-by-key listing is in the
 [tenant configuration reference](../reference/tenant-config.md).
