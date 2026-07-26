@@ -98,9 +98,11 @@ const config: Config = {
         alt: 'Lyno',
         src: 'img/logo.svg',
       },
-      // Three entry points, in the order people arrive by: first-timers take
-      // the quick start, people building a system open Documentation, people
-      // who already run one come back for a key name in Reference.
+      // Entry points, not a second copy of the sidebar: first-timers take the
+      // quick start, people building a system open Documentation, people with a
+      // specific job in mind pick it out of Guides, and people who already run
+      // one come back for a key name in Reference. Guides is a short list of
+      // tasks on purpose — it does not grow with every new page.
       items: [
         {to: '/docs/quick-start', label: 'Quick start', position: 'left'},
         {
@@ -111,35 +113,18 @@ const config: Config = {
         },
         {
           type: 'dropdown',
-          label: 'Reference',
+          label: 'Guides',
           position: 'left',
           items: [
-            {to: '/docs/reference/global-config', label: 'Global configuration'},
-            {to: '/docs/reference/tenant-config', label: 'Tenant configuration'},
-            {to: '/docs/reference/extension-config', label: 'Extension configuration'},
-            {to: '/docs/operations/cli', label: 'Command line flags'},
-            {to: '/docs/configuration/files-and-paths', label: 'Files and paths'},
+            {to: '/docs/configuration/trunks', label: 'Connect a carrier trunk'},
+            {to: '/docs/dialplans/ivr', label: 'Build an IVR menu'},
+            {to: '/docs/dialplans/voicemail', label: 'Set up voicemail'},
+            {to: '/docs/operations/recording', label: 'Record calls'},
+            {to: '/docs/operations/docker', label: 'Run in Docker'},
+            {to: '/docs/operations/troubleshooting', label: 'Troubleshoot a call'},
           ],
         },
-        {
-          type: 'dropdown',
-          label: 'Operations',
-          position: 'left',
-          items: [
-            {to: '/docs/operations/docker', label: 'Docker'},
-            {to: '/docs/operations/dashboard', label: 'Dashboard'},
-            {to: '/docs/operations/configure', label: 'Configuration editor'},
-            {to: '/docs/operations/recording', label: 'Call recording'},
-            {to: '/docs/operations/call-logs', label: 'Call logs'},
-            {to: '/docs/operations/api', label: 'Management API'},
-            {to: '/docs/operations/webhooks', label: 'Webhooks'},
-            {to: '/docs/operations/mobile', label: 'Mobile apps'},
-            {to: '/docs/operations/security', label: 'Security'},
-            {to: '/docs/operations/prompts', label: 'Prompt audio'},
-            {to: '/docs/operations/nat', label: 'NAT and firewalls'},
-            {to: '/docs/operations/troubleshooting', label: 'Troubleshooting'},
-          ],
-        },
+        {to: '/docs/reference', label: 'Reference', position: 'left'},
         {type: 'search', position: 'right'},
         {
           href: 'https://github.com/telqo/lyno',
@@ -161,14 +146,16 @@ const config: Config = {
           ],
         },
         {
+          // The same six tasks as the navbar dropdown, so there is one list of
+          // entry points rather than two that drift apart.
           title: 'Guides',
           items: [
-            {label: 'Multi-tenancy', to: '/docs/concepts/multi-tenancy'},
-            {label: 'Dialplans', to: '/docs/dialplans/overview'},
-            {label: 'IVR menus', to: '/docs/dialplans/ivr'},
-            {label: 'Call queues', to: '/docs/dialplans/queues'},
-            {label: 'Voicemail', to: '/docs/dialplans/voicemail'},
-            {label: 'Docker', to: '/docs/operations/docker'},
+            {label: 'Connect a carrier trunk', to: '/docs/configuration/trunks'},
+            {label: 'Build an IVR menu', to: '/docs/dialplans/ivr'},
+            {label: 'Set up voicemail', to: '/docs/dialplans/voicemail'},
+            {label: 'Record calls', to: '/docs/operations/recording'},
+            {label: 'Run in Docker', to: '/docs/operations/docker'},
+            {label: 'Troubleshoot a call', to: '/docs/operations/troubleshooting'},
           ],
         },
         {
