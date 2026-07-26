@@ -34,7 +34,7 @@ const sidebars: SidebarsConfig = {
         type: 'generated-index',
         title: 'Configuration',
         description:
-          'The files on disk: where they live, and what a tenant, an account and a trunk are made of.',
+          'The documents on disk: how they are shaped, and what a tenant, an account and a trunk are made of.',
         slug: '/configuration',
       },
       items: [
@@ -92,6 +92,8 @@ const sidebars: SidebarsConfig = {
         'operations/dashboard',
         'operations/configure',
         'operations/api',
+        'operations/webhooks',
+        'operations/mobile',
         'operations/security',
         'operations/recording',
         'operations/call-logs',

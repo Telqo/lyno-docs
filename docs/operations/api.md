@@ -12,37 +12,40 @@ the security guard is doing, plus four operator actions. It is **off by
 default** and there is no command-line flag for it: the only switch is
 `api.enabled` in `lyno.yaml`.
 
-```yaml title="configs/lyno.yaml"
-api:
-  enabled: true
-  bind_host: 127.0.0.1
-  bind_port: 8080
-  rate_limit:
-    requests_per_minute: 120
-    burst: 20
-  tokens:
-    - name: monitoring
-      hash: "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
-      scopes: [status:read, cdr:read]
-      tenants: [acme]
-      expires: "2027-01-01"
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  api:
+    enabled: true
+    bindHost: 127.0.0.1
+    bindPort: 8080
+    rateLimit:
+      requestsPerMinute: 120
+      burst: 20
+    tokens:
+      - name: monitoring
+        hash: "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
+        scopes: [status:read, cdr:read]
+        tenants: [acme]
+        expires: "2027-01-01"
 ```
 
 ## It binds loopback, and that is enforced
 
 The SIP side has to listen on `0.0.0.0` because phones must reach it. A
-management interface has no such excuse, so `bind_host` defaults to `127.0.0.1`
+management interface has no such excuse, so `bindHost` defaults to `127.0.0.1`
 and **validation refuses any wider address without `api.tls`**:
 
 ```
-api: bind_host "0.0.0.0" is reachable off this host, so api.tls is required
+api: bindHost "0.0.0.0" is reachable off this host, so api.tls is required
 ```
 
 Enabling the API with no tokens is refused for the same reason — that would
 leave it open.
 
-:::caution[`bind_port` has no default]
-`api.enabled: true` with no `bind_port` passes validation and binds an
+:::caution[`bindPort` has no default]
+`api.enabled: true` with no `bindPort` passes validation and binds an
 **ephemeral port the operating system picks**. The chosen port appears only in
 the startup log line. Always set one.
 :::
@@ -91,10 +94,18 @@ python3 -c "import secrets,hashlib; t=secrets.token_urlsafe(32); print(t); print
 | `voicemail:read` | `/v1/voicemail…`, including `/audio` |
 | `voicemail:delete` | `DELETE /v1/voicemail/{tenant}/{extension}/{id}` |
 | `security:read` | `/v1/security/bans`, `/v1/security/counters` |
+| `mobile:read` | `GET /v1/mobile/devices` |
+| `mobile:manage` | `DELETE /v1/mobile/devices/{tenant}/{deviceId}` |
 | `operate` | Hang up a call, drop a registration, refresh a trunk, lift a ban |
 
 Everything that changes the running system sits behind `operate`, and no shipped
 example grants it.
+
+:::note[`/v1/mobile/*` is a second surface]
+Everything else under `/v1/mobile` runs on a **device** token issued to a phone,
+never on an operator token — the two routes above are the exception and say so
+with their scope. See [Mobile apps](./mobile.md).
+:::
 
 ### Tenant scoping uses two different status codes on purpose
 
@@ -231,15 +242,15 @@ difference cannot be used to enumerate routes. A wrong method gives 405 with an
 
 | Bucket | Keyed on | Default | Configurable |
 | --- | --- | --- | --- |
-| Per token | the token's `name` | 300/min, burst 60 | `api.rate_limit` |
+| Per token | the token's `name` | 300/min, burst 60 | `api.rateLimit` |
 | Failed authentication | source IP | 10/min, burst 5 | no |
 
 Exceeding either gives 429 with `Retry-After`.
 
 :::caution[`burst` alone is silently ignored]
 Both defaults are replaced as a pair. Setting `burst` without
-`requests_per_minute` leaves the built-in 300/60 in place. A negative
-`requests_per_minute` is not caught by validation and disables the limiter
+`requestsPerMinute` leaves the built-in 300/60 in place. A negative
+`requestsPerMinute` is not caught by validation and disables the limiter
 entirely.
 :::
 
@@ -257,7 +268,7 @@ blessing.
 ```yaml
 api:
   cors:
-    allowed_origins: ["https://ops.example.com"]
+    allowedOrigins: ["https://ops.example.com"]
 ```
 
 Origins are matched as **exact strings**. `Access-Control-Allow-Credentials` is
@@ -301,7 +312,7 @@ bytes**, because silently streaming would hide that the redirect you asked for
 is impossible.
 
 Nothing in validation stops you turning it on, and the configuration editor
-offers it as an ordinary checkbox. Leave `presign` off. `presign_ttl` is
+offers it as an ordinary checkbox. Leave `presign` off. `presignTtl` is
 therefore inert as well.
 :::
 

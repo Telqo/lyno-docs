@@ -1,4 +1,4 @@
-import {useState, type CSSProperties, type ReactNode} from 'react';
+import {useEffect, useState, type ReactNode} from 'react';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
 import CodeBlock from '@theme/CodeBlock';
@@ -42,111 +42,159 @@ function Icon({path}: {path: string}) {
   );
 }
 
-/* ── hero: one call, walking the folder ───────────────────────────────── */
+/* ── hero: one call, as a document ────────────────────────────────────── */
 
-const CALL_YAML = `extension: "200"
-name: "Support"
-steps:
-  - id: greeting
-    type: play
-    file: ../../../sounds/welcome.wav
-    when:
-      days: [mon, tue, wed, thu, fri]
-      hours: "09:00-17:30"
+const CALL_YAML = `configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  description: Support
+  steps:
+    - id: greeting
+      type: play
+      file: ../sounds/welcome.wav
+      when:
+        days: [mon, tue, wed, thu, fri]
+        hours: "09:00-17:30"
 
-  - id: follow-me
-    type: dial
-    target:
-      kind: followme
-      stages:
-        # Bob's desk first, then Alice and Bob's mobile
-        - targets: ["101"]
-          timeout: 15s
-        - targets: ["100", "external:0612345678"]
-          timeout: 25s
+    - id: follow-me
+      type: dial
+      target:
+        kind: followme
+        stages:
+          # Bob's desk first, then Alice and Bob's mobile
+          - targets: ["101"]
+            timeout: 15s
+          - targets: ["100", "external:0612345678"]
+            timeout: 25s
 
-  - id: nobody-home
-    type: play
-    file: ../../../sounds/closed.wav
+    - id: nobody-home
+      type: play
+      file: ../sounds/closed.wav
 
-  - id: done
-    type: hangup`;
+    - id: done
+      type: hangup`;
 
-/* The headline is a file path. Each segment "types" itself in, and the whole
-   thing links to the section that shows the actual file. */
-const PATH_SEGMENTS: {text: string; tone: 'dim' | 'tenant' | 'file'}[] = [
-  {text: 'tenants/', tone: 'dim'},
-  {text: 'acme/', tone: 'tenant'},
-  {text: 'extensions/', tone: 'dim'},
-  {text: '200.yaml', tone: 'file'},
+/* Every kind the configuration accepts. The hero cycles through them, because
+   a document says what it is — the file it sits in carries no meaning. Kept in
+   the order internal/config/resource.go lists them. */
+const KINDS = [
+  'System',
+  'Trunk',
+  'InboundOverride',
+  'Tenant',
+  'Account',
+  'Extension',
+  'RingGroup',
+  'Queue',
+  'IVRMenu',
+  'Mailbox',
+  'InboundRoute',
+  'OutboundRoute',
+  'Webhook',
 ];
 
 /* ── config showcase ──────────────────────────────────────────────────── */
 
 const SAMPLES = [
   {
-    id: 'lyno.yaml',
-    file: 'configs/lyno.yaml',
+    id: 'System',
+    file: 'the singleton, plus what it talks to',
     lang: 'yaml',
-    code: `sip:
-  bind_host: 0.0.0.0
-  bind_port: 5060
-
-trunks:
-  - name: carrier
-    host: sip.provider.example
-    auth:
-      username: "12345678"
-      password: "\${CARRIER_PASSWORD}"
-    registration:
-      enabled: true
-
-outbound_routes:
-  - name: national
-    pattern: '^0[1-9]\\d{8}$'
-    strip: 1
-    prepend: "+31"
-    trunk: carrier
-
-default_trunk: carrier
-tenants_dir: tenants
-timezone: Europe/Amsterdam`,
+    code: `configVersion: lyno/v1
+kind: System
+spec:
+  sip:
+    bindHost: 0.0.0.0
+    bindPort: 5060
+    transports: [udp]
+  defaultTrunk: carrier
+  timezone: Europe/Amsterdam
+---
+configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: carrier
+spec:
+  host: sip.provider.example
+  auth:
+    username: "12345678"
+    password: "\${CARRIER_PASSWORD}"
+  registration:
+    enabled: true
+---
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: national          # no tenant: the global fallback
+spec:
+  priority: 20
+  pattern: '^0[1-9]\\d{8}$'
+  strip: 1
+  prepend: "+31"
+  trunk: carrier`,
   },
   {
-    id: 'tenant.yaml',
-    file: 'configs/tenants/acme/tenant.yaml',
+    id: 'Tenant',
+    file: 'a customer, and what lives inside it',
     lang: 'yaml',
-    code: `name: acme
-domains: [acme.pbx.example.com]
-
-dids:
-  numbers: ["+31201234567"]
-
-caller_id:
-  number: "+31201234567"
-  name: Acme
-
-accounts:
-  - username: alice
-    password: "\${ALICE_PASSWORD}"
-    extension: "100"
-  - username: bob
-    password: "\${BOB_PASSWORD}"
-    extension: "101"
-
-ring_groups:
-  support:
-    strategy: simultaneous
-    targets: ["100", "101"]
-    timeout: 30s
-
-inbound_routes:
-  - did: "+31201234567"
-    destination: {type: extension, target: "200"}`,
+    code: `configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example.com]
+  dids:
+    numbers: ["+31201234567"]
+  callerId:
+    number: "+31201234567"
+    name: Acme
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice            # the SIP username
+  tenant: acme
+spec:
+  password: "\${ALICE_PASSWORD}"
+  extension: "100"
+---
+configVersion: lyno/v1
+kind: Queue
+metadata:
+  name: support
+  tenant: acme
+spec:
+  strategy: fewestrecent
+  agents: ["100", "101"]
+  ringTimeout: 20s
+  maxWait: 5m
+  moh: default
+---
+configVersion: lyno/v1
+kind: Mailbox
+metadata:
+  name: "100"            # the extension it belongs to
+  tenant: acme
+spec:
+  displayName: Alice
+  pin: "4821"
+  email: alice@example.com
+---
+configVersion: lyno/v1
+kind: InboundRoute
+metadata:
+  name: main-line
+  tenant: acme
+spec:
+  did: "+31201234567"
+  destination: {type: extension, target: "200"}`,
   },
   {
-    id: '200.yaml',
-    file: 'configs/tenants/acme/extensions/200.yaml',
+    id: 'Extension',
+    file: 'a dialplan: ordered steps',
     lang: 'yaml',
     code: CALL_YAML,
   },
@@ -156,19 +204,19 @@ inbound_routes:
 
 const MODEL = [
   {
-    title: 'The files are the source of truth',
-    body: 'There is no database and no admin API. A tenant is a folder, a dialplan is a file, and what is in them is what the PBX does — so a change is a diff, a review is a pull request, and a rollback is git revert.',
+    title: 'The documents are the source of truth',
+    body: 'There is no database. Every resource is a document that says what it is, so a change is a diff you can review and revert. What the PBX writes — call logs, recordings, voicemail — goes to a separate data directory, never back into these files.',
     icon: 'M14 3v5h5M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 13h6M9 17h6',
   },
   {
-    title: 'Tenants are separated by domain and DID',
-    body: 'Phones are attributed to a tenant by the SIP domain they register with, inbound calls by the DID they arrive on. The digest realm is the tenant’s own domain, so one tenant’s credentials cannot be replayed against another. Extension 100 can exist in every tenant.',
-    icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
+    title: 'Flexible where it matters',
+    body: 'Twelve step types compose in any order, and every step can carry a time condition. Anything set globally — recording, storage, voicemail, mail, security — can be overridden by a tenant, field by field.',
+    icon: 'M4 6h6v6H4zM14 6h6v6h-6zM9 18h6M12 12v6M7 12v3h10v-3',
   },
   {
-    title: 'Read once, validated as a whole',
-    body: 'Configuration is loaded at startup and checked in a single pass, with every error reported at once rather than one per run. There is no hot reload: restart the PBX to apply a change.',
-    icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
+    title: 'Scales by adding a document',
+    body: 'Tenants share the SIP listeners and carrier trunks but nothing else: their own domains, numbers, extensions and dialplans. Extension 100 can exist in every one of them, and the next tenant is one more document.',
+    icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
   },
 ];
 
@@ -185,7 +233,7 @@ const FEATURES = [
   },
   {
     title: 'Dialplans',
-    body: 'Ordered steps per extension: play, dial, moh, hangup. A dial nobody answers falls through to the next step.',
+    body: 'Twelve step types per extension, run top to bottom. A dial nobody answers falls through to the next step.',
     icon: 'M4 6h16M4 12h10M4 18h13M18 10l3 2-3 2',
   },
   {
@@ -194,13 +242,53 @@ const FEATURES = [
     icon: 'M17 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M17 11l2 2 4-4',
   },
   {
+    title: 'IVR menus',
+    body: 'Keypad menus that live on the tenant, so several plans can share one. Keys may be more than one digit, matched longest-first.',
+    icon: 'M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM10 16h4v4h-4z',
+  },
+  {
+    title: 'Call queues',
+    body: 'Four strategies, static and dynamic agents, music and a periodic announcement while the caller waits.',
+    icon: 'M6 3h12M6 21h12M8 3v4l4 4 4-4V3M8 21v-4l4-4 4 4v4',
+  },
+  {
+    title: 'Voicemail',
+    body: 'Per-mailbox greetings, PIN retrieval and a message-waiting lamp. Notification by email with the recording attached.',
+    icon: 'M4 8h16v10H4zM4 8l8 6 8-6',
+  },
+  {
+    title: 'Call recording',
+    body: 'Stereo WAV — caller left, far end right — with a JSON sidecar. Kept on disk or uploaded to S3.',
+    icon: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5 11a7 7 0 0 0 14 0M12 18v3',
+  },
+  {
+    title: 'Call logs',
+    body: 'One JSON record per call plus a per-day index, written straight to disk. Direction and outcome from a closed set.',
+    icon: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h4',
+  },
+  {
+    title: 'Management API',
+    body: 'Read call logs, recordings, voicemail, status and security over HTTP with a scoped bearer token. Off by default, loopback-bound.',
+    icon: 'M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3M9 12h6',
+  },
+  {
+    title: 'Source-address guard',
+    body: 'Packet rate limits, bans after repeated auth failures, and per-tenant ceilings on concurrency, call rate and outbound minutes.',
+    icon: 'M12 3l8 3v6c0 4.5-3.2 7.9-8 9-4.8-1.1-8-4.5-8-9V6z',
+  },
+  {
+    title: 'Feature codes and transfer',
+    body: 'Do-not-disturb and forwarding are ordinary steps, so a feature code is just an extension. Blind transfer needs no configuration.',
+    icon: 'M12 4v16M4.5 8l15 8M19.5 8l-15 8',
+  },
+  {
     title: 'Time conditions',
     body: 'Days, hour ranges that wrap midnight and holidays, in the tenant’s timezone. Any step can carry a when:.',
     icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   },
   {
     title: 'Terminal dashboard',
-    body: 'Calls, endpoints, trunks and logs in one view. Filter by tenant and every counter follows.',
+    body: 'Calls, endpoints, trunks, security and logs in one view. Filter by tenant and every counter follows.',
     icon: 'M3 4h18v13H3zM8 21h8M12 17v4',
   },
   {
@@ -209,18 +297,23 @@ const FEATURES = [
     icon: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   },
   {
+    title: 'Prompt generation',
+    body: 'lyno -tts synthesises a whole prompt set from a manifest, before the PBX runs and never during a call.',
+    icon: 'M12 3v10.5a3 3 0 1 1-2-2.8V6l8-2v7.5a3 3 0 1 1-2-2.8',
+  },
+  {
     title: 'One static binary',
     body: 'A single Go binary, or a distroless image of about 19 MB. No shell in it, no database beside it.',
     icon: 'M21 16V8l-9-5-9 5v8l9 5zM3.3 7.5 12 12.5l8.7-5M12 22V12.5',
   },
 ];
 
-const TUI = `┌─ Lyno  PBX by Telqo ──────────────────  0.0.0.0:5060 · 4/5 online · 1/1 trunks up · uptime 6h12m ─┐
-│  Overview   Calls 2   Endpoints 5   Trunks 1   Logs                          tenant acme          │
+const TUI = `┌─ Lyno  PBX by Telqo ─────────────────── 0.0.0.0:5060 · 4/5 online · 1/1 trunks up · uptime 6h12m ─┐
+│  Overview   Calls 2   Endpoints 5   Trunks 1   Security 1   Logs        tenant acme               │
 ├───────────────────────────────────────────────────────────────────────────────────────────────────┤
-│   active calls        endpoints          trunks            calls since start                      │
-│   2                   4/5                1/1               148                                    │
-│   in progress         registered         reachable         131 answered · 15 missed · 2 live      │
+│   active calls       endpoints          trunks             calls finished     banned ips          │
+│   2                  4/5                1/1                148                1                   │
+│   in progress        registered         reachable          15 missed          412 rejected        │
 │                                                                                                   │
 │  Tenants                                                                                          │
 │  TENANT    DOMAIN                     ONLINE   CALLS   DIDS                                       │
@@ -233,9 +326,50 @@ const TUI = `┌─ Lyno  PBX by Telqo ─────────────�
 │  13:58:02  acme     100               101       answered    00:00:47                              │
 │  13:41:19  globex   +31201112233      900       missed      —                                     │
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
- tab switch · t tenant · / filter · ? help · q quit`;
+ tab switch · t tenant · / filter · x act · ? help · q quit`;
 
 /* ── page ─────────────────────────────────────────────────────────────── */
+
+/* The chip cycles through every kind a document can declare. It pauses on
+   hover and on focus, and holds still entirely for a reader who asked for
+   reduced motion. */
+function KindChip() {
+  const [i, setI] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [still, setStill] = useState(false);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const apply = () => setStill(mq.matches);
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, []);
+
+  useEffect(() => {
+    if (still || paused) return;
+    const id = setInterval(() => setI((n) => (n + 1) % KINDS.length), 2000);
+    return () => clearInterval(id);
+  }, [still, paused]);
+
+  return (
+    <a
+      className={styles.path}
+      href="#the-file"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      aria-label="Every kind of configuration document — jump to the examples">
+      <span className={styles.chipKey}>kind:</span>
+      {/* keyed on the value so each change replays the animation */}
+      <span key={KINDS[i]} className={styles.chipKind}>
+        {KINDS[i]}
+      </span>
+      <span className={styles.caret} aria-hidden="true" />
+    </a>
+  );
+}
 
 function Hero() {
   return (
@@ -244,29 +378,17 @@ function Hero() {
         <p className={styles.kicker}>Lyno · an open-source PBX by telqo</p>
 
         <h1 className={styles.title}>
-          <a
-            className={styles.path}
-            href="#the-file"
-            aria-label="tenants/acme/extensions/200.yaml — jump to the file">
-            {PATH_SEGMENTS.map((seg, i) => (
-              <span
-                key={seg.text}
-                className={`${styles.seg} ${styles['seg_' + seg.tone]}`}
-                style={{'--i': i} as CSSProperties}>
-                {seg.text}
-              </span>
-            ))}
-            <span className={styles.caret} aria-hidden="true" />
-          </a>
+          <KindChip />
           <span className={styles.claim}>
-            Multi-tenant PBX.{' '}
-            <span className={styles.titleAccent}>Plain YAML.</span>
+            <span className={styles.titleAccent}>Declare</span> your phone
+            system.
           </span>
         </h1>
 
         <p className={styles.subtitle}>
-          Every tenant, trunk, account, extension and dialplan is a YAML file —
-          read once at startup, validated as a whole, versioned in git.
+          You describe the system you want, not the steps to build it. Tenants,
+          trunks, extensions, menus and queues are YAML — validated as a whole
+          before the PBX takes a single call.
         </p>
 
         <div className={`${styles.actions} ${styles.actionsCenter}`}>
@@ -283,7 +405,7 @@ function Hero() {
         </div>
 
         <p className={styles.proof}>
-          one static binary · ~19 MB image · no database · no admin API
+          one static binary · ~19 MB image · no database · no web panel
         </p>
       </div>
     </header>
@@ -295,10 +417,10 @@ function Model() {
     <section className={styles.section}>
       <div className={styles.wrap}>
         <span className={styles.eyebrow}>How it works</span>
-        <h2 className={styles.sectionTitle}>Three things to know up front</h2>
+        <h2 className={styles.sectionTitle}>Simple to hold in your head</h2>
         <p className={styles.sectionLead}>
-          Lyno makes a few decisions for you and sticks to them. Everything else
-          on this page follows from these three.
+          There is no hidden state to reason about: what the files say is what
+          the PBX does. Everything else on this page follows from these three.
         </p>
 
         <div className={styles.why}>
@@ -327,19 +449,20 @@ function Configuration() {
         <div className={styles.showcase}>
           <div>
             <span className={styles.eyebrow}>Configuration</span>
-            <h2 className={styles.sectionTitle}>Three kinds of file, and that is all</h2>
+            <h2 className={styles.sectionTitle}>Documents, not a directory layout</h2>
             <p className={styles.sectionLead}>
-              One global file for the SIP listeners, carrier trunks and outbound
-              routes. One folder per tenant holding its domains, numbers,
-              accounts and inbound routes — self-contained enough to copy
-              between machines. One file per extension holding its dialplan.
+              Every document says what it is, so where it lives carries no
+              meaning. The whole system fits in one file; it could equally be a
+              file per tenant, or a tree something generates. Point{' '}
+              <code>-config</code> at either.
             </p>
             <p className={styles.showcaseNote}>
-              Anything that can be set globally or per tenant resolves the same
-              way: the tenant&rsquo;s value if present, otherwise the global
-              one. <code>lyno -validate</code> checks the whole tree without
-              starting the PBX, and the editor runs that same validation before
-              it writes.
+              <code>metadata.name</code> is a resource&rsquo;s identity and{' '}
+              <code>metadata.tenant</code> its namespace, so a queue called
+              support in one tenant is unrelated to one in another. Order lives
+              in a <code>priority</code> rather than in file order, and{' '}
+              <code>lyno -validate</code> checks every document before the PBX
+              starts.
             </p>
             <div className={styles.actions}>
               <Link className={styles.btnBlue} to="/docs/reference/global-config">
@@ -349,7 +472,7 @@ function Configuration() {
           </div>
 
           <div>
-            <div className={styles.tabs} role="tablist" aria-label="Configuration files">
+            <div className={styles.tabs} role="tablist" aria-label="Kinds of configuration document">
               {SAMPLES.map((s) => (
                 <button
                   key={s.id}
@@ -401,9 +524,10 @@ function Dashboard() {
         <span className={styles.eyebrow}>Operations</span>
         <h2 className={styles.sectionTitle}>Run it, watch it</h2>
         <p className={styles.sectionLead}>
-          <code>lyno</code> opens a live dashboard: calls, endpoints, trunks and
-          logs. Add <code>-headless</code> to log to stderr instead, under
-          systemd or in a container.
+          <code>lyno</code> opens a live dashboard: calls, endpoints, trunks,
+          security and logs. Hang up a call, drop a registration or lift a ban
+          without leaving it. Add <code>-headless</code> to log to stderr
+          instead, under systemd or in a container.
         </p>
 
         <div className={styles.tuiFrame}>
@@ -449,7 +573,7 @@ export default function Home(): ReactNode {
   return (
     <Layout
       title={siteConfig.title}
-      description="Lyno is an open-source multi-tenant PBX in a single Go binary. Trunks, tenants, accounts, extensions and dialplans are YAML files, read and validated once at startup.">
+      description="Lyno is an open-source multi-tenant PBX in a single Go binary. Trunks, extensions, IVR menus, queues, voicemail and recording are configured in YAML files, read and validated once at startup.">
       <main className={styles.page}>
         <Hero />
         <Configuration />

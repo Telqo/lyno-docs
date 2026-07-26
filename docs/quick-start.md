@@ -39,73 +39,81 @@ Prefer not to build? Use the container image instead — see
 
 ## Describe your phone system
 
-The smallest useful system is one tenant with two phones. Four small files:
-
-```
-configs/
-  lyno.yaml
-  tenants/
-    acme/
-      tenant.yaml
-      extensions/
-        100.yaml
-        101.yaml
-```
-
-The main file barely exists at this point — defaults cover the rest:
+The smallest useful system is one tenant with two phones. It is a **set of
+documents**, and they all fit in one file — `kind:` says what each one is, so the
+layout is up to you rather than to Lyno.
 
 ```yaml title="configs/lyno.yaml"
-sip:
-  bind_host: 0.0.0.0
-  bind_port: 5060
-
-tenants_dir: tenants
-timezone: Europe/Amsterdam
-```
-
-The tenant is where it gets real — a domain and two accounts:
-
-```yaml title="configs/tenants/acme/tenant.yaml"
-name: acme
-domains: [acme.pbx.example.com]
-
-accounts:
-  - username: alice
-    password: "pick-something-good"
-    extension: "100"
-    display_name: Alice
-  - username: bob
-    password: "and-something-else"
-    extension: "101"
-    display_name: Bob
+configVersion: lyno/v1
+kind: System
+spec:
+  sip:
+    bindHost: 0.0.0.0
+    bindPort: 5060
+  timezone: Europe/Amsterdam
+---
+configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example.com]
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice                  # the SIP username
+  tenant: acme
+spec:
+  password: "pick-something-good"
+  extension: "100"
+  displayName: Alice
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: bob
+  tenant: acme
+spec:
+  password: "and-something-else"
+  extension: "101"
+  displayName: Bob
 ```
 
 The domain doesn't need to exist in DNS — phones will use the PBX address as
 their outbound proxy, and the domain is just how Lyno knows which tenant a
 phone belongs to.
 
-Finally, each extension gets a file that says what happens when it's called.
-For now: ring the phone for 30 seconds.
+Two accounts are enough to call each other: dialling an extension of the same
+tenant rings it directly. Add an `Extension` document when you want more than
+ringing — a greeting, a fallback, voicemail. For now, one that rings Alice's phone
+for 30 seconds and then gives up:
 
-```yaml title="configs/tenants/acme/extensions/100.yaml"
-extension: "100"
-name: Alice
-steps:
-  - id: ring
-    type: dial
-    timeout: 30s
-    target:
-      kind: endpoint
-      endpoint: "100"
+```yaml
+---
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "100"                  # the number this plan answers on
+  tenant: acme
+spec:
+  description: Alice
+  steps:
+    - id: ring
+      type: dial
+      timeout: 30s
+      target:
+        kind: endpoint
+        endpoint: "100"
 ```
 
-Copy it to `101.yaml`, change both `100`s to `101` and the name to Bob.
+A plan named after an account extension is found **before** the account, so this
+now decides what dialling 100 does. Copy it for `101` if you want the same.
 
 :::tip[Allergic to writing YAML?]
 `./bin/lyno -config configs/lyno.yaml -configure` opens a terminal editor that
-builds this whole tree for you — pointing it at a path that doesn't exist
-starts from defaults. It validates before it saves, so it can't write a broken
-config.
+builds all of this for you — pointing it at a path that doesn't exist starts from
+defaults. It validates before it saves, so it can't write a broken config.
 :::
 
 ## Turn it on
@@ -114,7 +122,7 @@ config.
 ./bin/lyno -config configs/lyno.yaml -validate
 ```
 
-Validation reads the whole tree and reports **every** problem in one pass, not
+Validation reads every document and reports **every** problem in one pass, not
 just the first — so one run tells you everything that's wrong. When it prints
 a summary instead of errors:
 
@@ -134,7 +142,7 @@ In each softphone, create an account:
 | Field | Alice's phone | Bob's phone |
 | --- | --- | --- |
 | Username | `alice` | `bob` |
-| Password | *(from tenant.yaml)* | *(from tenant.yaml)* |
+| Password | *(from alice's `Account`)* | *(from bob's `Account`)* |
 | Domain / SIP server | `acme.pbx.example.com` | `acme.pbx.example.com` |
 | Outbound proxy | *your PBX's IP*, e.g. `192.168.1.10:5060` | same |
 
@@ -153,8 +161,8 @@ yourself, feel a little silly, hang up.
 
 What just happened, in order: Alice's phone sent an INVITE → the source
 wasn't a trunk, so Lyno demanded digest auth in acme's realm → `101` matched
-an extension of acme → `101.yaml` ran its `dial` step → Bob answered and the
-two legs were bridged. The call is now in the dashboard's history.
+an extension of acme → the plan for `101` ran its `dial` step → Bob answered and
+the two legs were bridged. The call is now in the dashboard's history.
 
 Now switch Bob's phone off and call `101` again. It rings for 30 seconds and
 then the call ends — the plan ran out of steps. Which brings us to the fun
@@ -166,28 +174,33 @@ Dialplans read top to bottom, and **a dial nobody answers falls through to
 the next step**. That one rule is most of the power. Make a shared entry
 point that hunts:
 
-```yaml title="configs/tenants/acme/extensions/200.yaml"
-extension: "200"
-name: Support
-steps:
-  - id: try-bob
-    type: dial
-    target:
-      kind: followme
-      stages:
-        - targets: ["101"]          # Bob first
-          timeout: 10s
-        - targets: ["100", "101"]   # then both
-          timeout: 20s
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  description: Support
+  steps:
+    - id: try-bob
+      type: dial
+      target:
+        kind: followme
+        stages:
+          - targets: ["101"]          # Bob first
+            timeout: 10s
+          - targets: ["100", "101"]   # then both
+            timeout: 20s
 
-  - id: done
-    type: hangup
+    - id: done
+      type: hangup
 ```
 
 Restart the PBX (config is read once, at startup) and dial `200`: Bob's phone
 rings for ten seconds, then both ring together, and the first to answer wins.
 
-From here the same file can grow office hours (`when:`), a spoken greeting
+From here the same plan can grow office hours (`when:`), a spoken greeting
 (`play` — needs an [8 kHz WAV](./dialplans/audio.md)), music on hold and
 external numbers. It can also grow a [keypad menu](./dialplans/ivr.md), a
 [queue](./dialplans/queues.md) and [voicemail](./dialplans/voicemail.md), each of
@@ -195,56 +208,84 @@ which falls through to the next step in exactly the same way a dial does. The
 [dialplan pages](./dialplans/overview.md) walk through all of it.
 
 Voicemail and recording write files, so they also want a
-[`data_dir`](./configuration/data-directory.md) — the one thing in the
+[`dataDir`](./configuration/data-directory.md) — the one thing in the
 configuration that is not read-only.
 
 ## Connect the outside world *(optional)*
 
-Everything so far worked without a carrier. When you have one, three things
-change in `lyno.yaml` — a trunk, outbound routes, and a default:
+Everything so far worked without a carrier. When you have one, add three
+documents — a trunk, the routes that reach it, and the route inbound calls take —
+and name the trunk as the default:
 
-```yaml title="configs/lyno.yaml"
-sip:
-  bind_host: 0.0.0.0
-  bind_port: 5060
-
-trunks:
-  - name: carrier
-    host: sip.provider.example
-    auth:
-      username: "12345678"
-      password: "from-your-provider"
-    registration:
-      enabled: true
-
-outbound_routes:
-  - name: emergency
-    pattern: '^112$'
-    trunk: carrier
-  - name: national
-    pattern: '^0[1-9]\d{8}$'
-    strip: 1
-    prepend: "+31"
-    trunk: carrier
-
-default_trunk: carrier
-tenants_dir: tenants
-timezone: Europe/Amsterdam
+```yaml
+---
+configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: carrier
+spec:
+  host: sip.provider.example
+  auth:
+    username: "12345678"
+    password: "from-your-provider"
+  registration:
+    enabled: true
+---
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: emergency              # no metadata.tenant: these are the global fallback
+spec:
+  priority: 10                 # lower is tried first
+  pattern: '^112$'
+  trunk: carrier
+---
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: national
+spec:
+  priority: 20
+  pattern: '^0[1-9]\d{8}$'
+  strip: 1
+  prepend: "+31"
+  trunk: carrier
 ```
 
-…and the tenant claims its number and decides where inbound calls land:
+Name it as the default on the `System` document:
 
-```yaml title="configs/tenants/acme/tenant.yaml (additions)"
-dids:
-  numbers: ["+31201234567"]
+```yaml
+kind: System
+spec:
+  sip: { bindHost: 0.0.0.0, bindPort: 5060 }
+  timezone: Europe/Amsterdam
+  defaultTrunk: carrier
+```
 
-caller_id:
-  number: "+31201234567"
-  name: Acme
+…and the tenant claims its number, while an `InboundRoute` decides where calls to
+it land:
 
-inbound_routes:
-  - did: "+31201234567"
-    destination: {type: extension, target: "200"}
+```yaml
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example.com]
+  dids:
+    numbers: ["+31201234567"]
+  callerId:
+    number: "+31201234567"
+    name: Acme
+---
+configVersion: lyno/v1
+kind: InboundRoute
+metadata:
+  name: main-line
+  tenant: acme
+spec:
+  priority: 10
+  did: "+31201234567"
+  destination: {type: extension, target: "200"}
 ```
 
 Restart, and the Trunks tab shows the carrier registering and — under

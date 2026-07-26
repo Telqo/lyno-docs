@@ -31,11 +31,15 @@ internal/data       the writable tree, confined to one root per tenant
 internal/mail       SMTP delivery of voicemail notifications
 internal/sbc        source-address guard, rate limits and fraud ceilings
 internal/api        HTTP management interface: routes, token auth, scopes
+internal/webhook    outbound event delivery: signing, the durable queue
+internal/mobile     device registry, call grants, the app's extra call leg
+internal/livekit    control-plane client: join tokens, rooms, SIP participants
 internal/tlsx       certificate loading with reload
 internal/tts        ElevenLabs client used to generate prompt audio
 internal/audio      WAV validation, in-memory cache, trimming and levelling
 internal/event      event bus decoupling the core from the TUI
 internal/sipua      User-Agent and Server identity headers
+internal/siplog     sipgo's logger, and the per-message read trace
 internal/tui        Bubble Tea dashboard and configuration editor
 ```
 
@@ -102,6 +106,17 @@ surprising enough to be worth knowing when reading logs or traces:
   readable cause.
 - **The bridge does not transcode.** Both legs must agree on a codec, so the
   same list is offered on both.
+- **sipgo's logger is a package-level variable**, so it has to be set once at
+  startup rather than in `pbx.New` — two PBXs in one process (which the tests
+  do) would otherwise write it while the first one is reading it. Without that
+  wiring everything sipgo logs goes to stderr at info level, which in dashboard
+  mode means straight over the dashboard.
+- **A transport read filter sees bytes, not messages.** On a stream transport it
+  is handed whatever the socket read returned, which is why
+  [the SIP trace](../operations/cli.md#the-sip-trace) marks a chunk with no blank
+  line yet as `partial` instead of reporting a truncated message. sipgo also
+  answers keep-alives itself and passes the bare CRLF through the filter, so the
+  trace skips empty payloads.
 
 ## Security posture
 

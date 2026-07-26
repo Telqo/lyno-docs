@@ -23,18 +23,18 @@ trunks:
     registration:
       enabled: true
       expiry: 5m
-      contact_user: "12345678"
+      contactUser: "12345678"
     inbound:
-      match_ips: ["198.51.100.7"]
-      auto_ips: true
-    caller_id:
+      matchIps: ["198.51.100.7"]
+      autoIps: true
+    callerId:
       number: "+31201234567"
       name: Acme
 ```
 
 | Field | Default | Purpose |
 | --- | --- | --- |
-| `name` | — | Identifier used by routes and `default_trunk`. Required and unique. |
+| `name` | — | Identifier used by routes and `defaultTrunk`. Required and unique. |
 | `host` | — | Carrier hostname or IP. Required. |
 | `port` | `5060` | Signalling port. |
 | `transport` | `udp` | `udp` or `tcp`. |
@@ -42,7 +42,7 @@ trunks:
 | `auth` | — | Username and password for outbound authentication and registration. |
 | `registration` | off | Register to the provider — see below. |
 | `inbound` | — | Which source addresses count as this trunk. |
-| `caller_id` | — | Fallback caller ID when the tenant has none. |
+| `callerId` | — | Fallback caller ID when the tenant has none. |
 
 ## Registration
 
@@ -52,15 +52,29 @@ Some carriers identify you by a registration rather than by IP.
 registration:
   enabled: true
   expiry: 5m
-  contact_user: "12345678"
+  contactUser: "12345678"
 ```
 
 - `enabled: true` **requires** `auth`; validation refuses the combination
   without it.
 - `expiry` defaults to `5m` when registration is enabled. Lyno re-registers at
   roughly 75% of the expiry.
-- `contact_user` sets the user part of the Contact URI, which some carriers
+- `contactUser` sets the user part of the Contact URI, which some carriers
   require to match the account.
+
+:::caution[An expiry under 5 minutes is warned about, not refused]
+What is too short is the provider's to say, so nothing rejects it. But the cost
+is invisible from the setting itself — re-registration happens at 75% of the
+expiry, so `expiry: 1m` means a REGISTER every 45 seconds — and a provider that
+answers by throttling makes the trunk look **broken** rather than impolite.
+
+Below `5m` the startup log spells the arithmetic out:
+
+```
+registration expiry is shorter than most providers allow;
+the trunk may be throttled or blocked for hammering the registrar
+```
+:::
 
 A trunk that fails to register is retried with a backoff and reported as down on
 the dashboard's Trunks tab. One unreachable trunk never affects the others or
@@ -75,21 +89,21 @@ are challenged.
 An incoming INVITE is a trunk call when its **source address** belongs to a
 trunk. Those addresses come from two places, and they add up:
 
-**DNS discovery (`auto_ips`, on by default).** The trunk `host` is resolved to
+**DNS discovery (`autoIps`, on by default).** The trunk `host` is resolved to
 its A/AAAA records, plus the targets of its `_sip._udp` and `_sip._tcp` SRV
 records, and refreshed **every five minutes**. A provider that changes gateways
 therefore does not break inbound calls, and there is usually no allowlist to
 maintain.
 
-**Explicit addresses (`match_ips`).** Gateways DNS does not reveal, added to
+**Explicit addresses (`matchIps`).** Gateways DNS does not reveal, added to
 whatever discovery found. Because they are additive, they keep working when
 resolution fails — which is the reason to list your carrier's known signalling
 IPs even when discovery works.
 
 ```yaml
 inbound:
-  match_ips: ["198.51.100.7", "198.51.100.8"]
-  auto_ips: false      # rely on match_ips alone
+  matchIps: ["198.51.100.7", "198.51.100.8"]
+  autoIps: false      # rely on matchIps alone
 ```
 
 A trunk configured with a literal IP as its `host` needs no DNS at all.
@@ -107,7 +121,7 @@ only bites on a development machine, but it is confusing when it does.
 ## Caller ID
 
 The number presented on an outgoing call resolves as: the **tenant's**
-`caller_id`, then the **trunk's** `caller_id`, then nothing. One carrier account
+`callerId`, then the **trunk's** `callerId`, then nothing. One carrier account
 can therefore serve many tenants while each presents its own number.
 
 ## Pinning a trunk to one tenant
@@ -126,5 +140,5 @@ exist; validation refuses an unknown name.
 ## Outbound
 
 Trunks are chosen by [outbound routes](../routing/outbound.md) and by
-`default_trunk`. A route names a trunk; nothing else about a trunk affects
+`defaultTrunk`. A route names a trunk; nothing else about a trunk affects
 outbound routing.

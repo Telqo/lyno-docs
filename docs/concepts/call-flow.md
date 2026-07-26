@@ -17,7 +17,7 @@ flowchart LR
   A([INVITE]) --> B{Source IP<br/>matches a trunk?}
 
   B -- yes --> C1[Resolve tenant<br/>from the DID]
-  C1 --> C2[Tenant inbound_routes<br/>pick a destination]
+  C1 --> C2[Tenant InboundRoutes<br/>pick a destination]
   C2 --> P[Run the dialplan]
 
   B -- no --> D1[SIP domain<br/>selects the tenant]
@@ -37,15 +37,28 @@ addresses **are** the authorisation. Those addresses come from two places:
 
 - the trunk `host` resolved through DNS (A/AAAA records plus the targets of its
   `_sip._udp` and `_sip._tcp` SRV records), refreshed every five minutes;
-- any `inbound.match_ips` you list, which are added to what DNS reveals.
+- any `inbound.matchIps` you list, which are added to what DNS reveals.
 
 See [Trunks](../configuration/trunks.md) for the details and the failure modes.
+
+### The LiveKit bridge is a trunk that branches early
+
+With [mobile apps](../operations/mobile.md) configured, the LiveKit SIP bridge
+is registered as a trunk of its own, so its INVITEs arrive through this same
+door. They are then handled apart from everything below: an app-originated call
+is authorised by a **one-time grant** in an `X-Lyno-Token` header, not routed by
+DID.
+
+The source address only selected the code path. It cannot be the authorisation
+here, because the bridge is shared infrastructure whose egress may not even be
+pinnable on LiveKit Cloud — what proves the call is that a live, authenticated
+app session asked for exactly this destination less than a minute ago.
 
 ### Which tenant owns the call
 
 Matched in this order, first match wins:
 
-1. a global `inbound_overrides` entry — this is how you redirect a number;
+1. an `InboundOverride` document — this is how you redirect a number;
 2. the owning tenant of the trunk, if the trunk names one;
 3. a tenant's exact DID claim (`dids.numbers`);
 4. a tenant's DID pattern (`dids.patterns`);
@@ -55,15 +68,20 @@ If nothing matches, the call is rejected.
 
 ### Which destination inside that tenant
 
-Once the tenant is known, its own `inbound_routes` decide where the call goes —
-unless the override already pinned a destination, in which case that wins:
+Once the tenant is known, its own `InboundRoute` documents decide where the call
+goes — unless an override already pinned a destination, in which case that wins:
 
-```yaml title="configs/lyno.yaml"
-# hand acme's number to globex's extension 900 instead
-inbound_overrides:
-  - did: "+31201234567"
-    tenant: globex
-    destination: {type: extension, target: "900"}
+```yaml
+# Hand acme's number to globex's extension 900 instead.
+configVersion: lyno/v1
+kind: InboundOverride
+metadata:
+  name: acme-main-to-globex
+spec:
+  priority: 10
+  did: "+31201234567"
+  tenant: globex
+  destination: {type: extension, target: "900"}
 ```
 
 An override without a `destination` only reassigns the tenant; that tenant's own
@@ -90,7 +108,7 @@ Once authenticated, the dialled number is resolved in this order:
 2. `tenant:<name>/<extension>` if [inter-tenant calling](../routing/inter-tenant.md)
    is enabled on both sides;
 3. otherwise, the [outbound routes](../routing/outbound.md) — the tenant's
-   first, then the global ones, then `default_trunk`.
+   first, then the global ones, then `defaultTrunk`.
 
 ## Inside the dialplan
 
@@ -162,7 +180,7 @@ RFC 2833 telephone-event is always offered alongside the configured codecs.
 Without it every keypad feature — menus, PINs, feature codes — would be silently
 dead, so it is not something you configure.
 
-Every call is **plain RTP**. `srtp:` on a listener and `media.savp_profile` are
+Every call is **plain RTP**. `srtp:` on a listener and `media.savpProfile` are
 accepted by validation and never applied.
 
 ## What gets written down

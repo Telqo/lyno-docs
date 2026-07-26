@@ -55,40 +55,47 @@ adds aliasing.
 
 ## Where files live
 
-Paths inside a tenant's files resolve against the **tenant directory**:
+Every relative path resolves against **one root**: the directory `-config` names.
+It does not matter which document the path is written in.
 
-```yaml title="configs/tenants/acme/extensions/200.yaml"
-- type: play
-  file: ../../../sounds/welcome.wav     # → sounds/ at the repository root
+```yaml
+kind: Extension
+metadata: { name: "200", tenant: acme }
+spec:
+  steps:
+    - type: play
+      file: ../sounds/welcome.wav     # configs/ → sounds/ at the repository root
+---
+kind: System
+spec:
+  moh:
+    default: ../sounds/moh/default.wav   # the same prefix, from another kind
 ```
 
-Paths in `lyno.yaml` resolve against the directory holding it:
-
-```yaml title="configs/lyno.yaml"
-moh:
-  default: ../sounds/moh/default.wav
-```
-
-See [Files and paths](../configuration/files-and-paths.md) for the full rule.
+See [Documents and paths](../configuration/files-and-paths.md) for the full rule.
 
 ## Music on hold classes
 
 Music on hold is referenced by class name, never by path, so the file behind a
 class can differ per tenant:
 
-```yaml title="configs/lyno.yaml"
-moh:
-  default: ../sounds/moh/default.wav
-  classes:
-    jazz: ../sounds/moh/jazz.wav
-    corporate: ../sounds/moh/corporate.wav
-```
-
-```yaml title="configs/tenants/acme/tenant.yaml"
-moh:
-  default: ../../sounds/moh/acme.wav       # acme's own default
-  classes:
-    jazz: ../../sounds/moh/acme-jazz.wav   # overrides the global jazz
+```yaml
+kind: System
+spec:
+  moh:
+    default: ../sounds/moh/default.wav
+    classes:
+      jazz: ../sounds/moh/jazz.wav
+      corporate: ../sounds/moh/corporate.wav
+---
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  moh:
+    default: ../sounds/moh/acme.wav       # acme's own default
+    classes:
+      jazz: ../sounds/moh/acme-jazz.wav   # overrides the global jazz
 ```
 
 Resolution for a class name:
@@ -127,11 +134,12 @@ the intent obvious, and it is required when the announcement is not the last
 step:
 
 ```yaml
-- id: closed
-  type: play
-  file: ../../../sounds/closed.wav
-- id: done
-  type: hangup
+steps:
+  - id: closed
+    type: play
+    file: ../sounds/closed.wav
+  - id: done
+    type: hangup
 ```
 
 ## Generating prompts

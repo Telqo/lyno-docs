@@ -37,6 +37,13 @@ of one tenant has nothing to do with extension 100 of another.
 - **Read over HTTP when you want it.** A [management API](./operations/api.md)
   serves call logs, recordings, voicemail and status behind scoped bearer
   tokens. It is off by default.
+- **Pushed over HTTP when you would rather not poll.**
+  [Webhooks](./operations/webhooks.md) deliver call, voicemail and registration
+  events to a signed HTTPS endpoint per tenant, from a queue that survives a
+  restart.
+- **A native app is one more phone.** With a LiveKit deployment configured,
+  [mobile apps](./operations/mobile.md) ring alongside the desk phone and get
+  their own device API with revocable tokens.
 - **One static binary.** A distroless container image of roughly 19 MB, or a
   single binary on a host.
 
@@ -52,17 +59,17 @@ of one tenant has nothing to do with extension 100 of another.
   network you control.
 - There is **no attended transfer** and **no message-waiting lamp**. Blind
   transfer works; a `Replaces` header is stripped.
-- It is **not a session border controller**. The guard rate-limits and bans
-  source addresses, but the fraud ceilings are
-  [configured and not enforced](./operations/security.md#the-fraud-limits-do-nothing).
-  Put it behind a firewall you control and treat the trunk source addresses as
-  the perimeter for inbound calls.
+- It is **not a session border controller**. It rate-limits and bans source
+  addresses and enforces [fraud ceilings](./operations/security.md#the-fraud-limits)
+  on outbound calls, but put it behind a firewall you control and treat the
+  trunk source addresses as the perimeter for inbound calls.
 
 :::caution[Some keys are accepted and do nothing]
 Several settings are validated, offered by the editor, and not yet read at run
-time — the fraud limits, SIP TLS, `recording.retention`, `recording.beep`,
-`voicemail.mwi`, `feature_codes:` and queue `dynamic:` among them. Each is called
-out on the page that covers it, and they are listed together under
+time — SIP TLS, `security.acl`, `security.requireSrtp`, `recording.retention`,
+`recording.beep`, `voicemail.mwi`, `featureCodes:` and queue `dynamic:` among
+them. Each is called out on the page that covers it, and they are listed
+together under
 [the security guard](./operations/security.md#what-does-not-work).
 :::
 
@@ -75,6 +82,10 @@ which one:
 | --- | --- | --- | --- |
 | **Trunk** | the source IP matches a configured trunk | none — the source address *is* the authorisation | the DID that was called |
 | **Endpoint** | anything else | digest auth against the tenant's accounts | the SIP domain in the request |
+
+The [LiveKit bridge](./operations/mobile.md) enters through the trunk door and
+then branches: an app-originated call is authorised by a one-time grant rather
+than by its source address.
 
 That fork is the single most important thing to understand about Lyno; it is
 covered in detail in [How a call is routed](./concepts/call-flow.md).

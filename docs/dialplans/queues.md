@@ -7,46 +7,55 @@ description: Four strategies, music while waiting, and the fall-through that mak
 
 # Call queues
 
-A queue holds callers until one of its agents is free. Like ring groups and
-menus it lives on the tenant and is keyed by name.
+A queue holds callers until one of its agents is free. Like a ring group or a
+menu it is a document of its own, named within its tenant.
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-queues:
-  support:
-    strategy: fewestrecent
-    agents: ["100", "101"]
-    ring_timeout: 20s
-    max_wait: 5m
-    moh: default
-    announce: ../../sounds/still-holding.wav
-    announce_every: 45s
-    join_empty: false
+```yaml
+configVersion: lyno/v1
+kind: Queue
+metadata:
+  name: support
+  tenant: acme
+spec:
+  strategy: fewestrecent
+  agents: ["100", "101"]
+  ringTimeout: 20s
+  maxWait: 5m
+  moh: default
+  announce: ../sounds/still-holding.wav
+  announceEvery: 45s
+  joinEmpty: false
 ```
 
-```yaml title="configs/tenants/acme/extensions/300.yaml"
-extension: "300"
-name: Support queue
-steps:
-  - id: wait
-    type: queue
-    queue: support
-    timeout: 3m
-    moh: jazz
-  - id: after-hours
-    type: voicemail
-    mailbox: "100"
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "300"
+  tenant: acme
+spec:
+  description: Support queue
+  steps:
+    - id: wait
+      type: queue
+      queue: support
+      timeout: 3m
+      moh: jazz
+    - id: after-hours
+      type: voicemail
+      mailbox: "100"
 ```
 
 | Key | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `strategy` | yes | — | `ringall`, `linear`, `roundrobin` or `fewestrecent`. |
 | `agents` | yes* | — | Account extensions of this tenant. |
-| `ring_timeout` | no | `20s` | One attempt at one turn's agents, **not** the whole wait. |
-| `max_wait` | no | forever | Then the caller is released to the next step. |
+| `ringTimeout` | no | `20s` | One attempt at one turn's agents, **not** the whole wait. |
+| `maxWait` | no | forever | Then the caller is released to the next step. |
 | `moh` | no | ringback | Music-on-hold class while waiting. |
 | `announce` | no | — | Played periodically to a waiting caller. |
-| `announce_every` | no | — | How often. Requires `announce`. |
-| `join_empty` | no | `false` | Queue a caller even when nobody could answer. |
+| `announceEvery` | no | — | How often. Requires `announce`. |
+| `joinEmpty` | no | `false` | Queue a caller even when nobody could answer. |
 | `dynamic` | no | `false` | See [the caveat below](#dynamic-agents-do-not-work). |
 
 \* Either `agents` or `dynamic: true` is required; a queue with neither is a
@@ -80,15 +89,15 @@ them jump the line.
 
 The two timeouts answer different questions and it is worth keeping them apart:
 
-- **`ring_timeout`** bounds one attempt at one turn's agents. When it expires the
-  queue picks the next turn and rings again. It is not cut short by `max_wait`,
+- **`ringTimeout`** bounds one attempt at one turn's agents. When it expires the
+  queue picks the next turn and rings again. It is not cut short by `maxWait`,
   so a phone that started ringing is allowed to finish ringing.
-- **`max_wait`** bounds the whole wait, measured from the moment the caller
+- **`maxWait`** bounds the whole wait, measured from the moment the caller
   joined. When it expires the caller leaves the queue and **the plan continues
   with the next step**.
 
 A `queue` step's own `timeout:` also becomes a maximum wait, and it can only
-**shorten** the queue's `max_wait`, never lengthen it. That is how one dialplan
+**shorten** the queue's `maxWait`, never lengthen it. That is how one dialplan
 holds a caller for less time than another using the same queue.
 
 The fall-through is the whole reason "queue, then voicemail" needs nothing
@@ -100,7 +109,7 @@ The caller hears the music-on-hold class for the **whole** wait, including while
 an agent's phone is ringing; it stops only when somebody actually answers. A
 step's `moh:` overrides the queue's own class.
 
-`announce_every` is a **floor, not a schedule**. Music and announcement share one
+`announceEvery` is a **floor, not a schedule**. Music and announcement share one
 playback on the call — two at once would overlap in the RTP stream — so the
 announcement waits for the current pass of music to finish. Expect it a little
 later than the interval, never earlier.
@@ -110,20 +119,27 @@ silence rather than losing their place.
 
 ## An empty queue
 
-With `join_empty: false` (the default) a caller who arrives when no agent is
+With `joinEmpty: false` (the default) a caller who arrives when no agent is
 staffed is **not queued at all**. The step returns immediately and the plan
 continues, so they reach the voicemail step in the same second instead of
 holding for five minutes to reach it anyway.
 
-`join_empty: true` parks them regardless, which is what you want when agents log
-in throughout the day — except that they cannot, which is the next section.
+"Staffed" is narrower than it sounds. It means *not paused*, and for a dynamic
+agent *logged in* — **registration is never consulted**. An agent listed in
+`agents:` therefore counts as staffed with their phone switched off, so on a static
+roster `joinEmpty` makes no observable difference: the queue rings a phone that is
+not there, `ringTimeout` expires, and the caller waits for `maxWait`.
+
+Where it does decide something is a queue that relies on `dynamic: true` alone.
+Those agents can never log in — see the next section — so `joinEmpty: false` makes
+such a queue refuse every caller.
 
 ## Dynamic agents do not work
 
 :::danger[`dynamic: true` and the queue feature codes are inert]
 `dynamic` is accepted, validated and offered by the editor, and the
-`queue_login:` / `queue_logout:` feature codes exist in the tenant schema — but
-**nothing can call them**. There is no `queue_login` dialplan step, and the
+`queueLogin:` / `queueLogout:` feature codes exist in the tenant schema — but
+**nothing can call them**. There is no `queueLogin` dialplan step, and the
 queue's login and logout functions have no callers in the running system.
 
 An agent listed in `agents:` works normally. An agent who is not listed can never
@@ -153,8 +169,8 @@ agent roster are not reported anywhere at run time — the log is the only place
 queued call shows up.
 
 At shutdown every waiting caller is released before the drain begins, so a
-restart does not block for the full `max_wait` of the last caller.
+restart does not block for the full `maxWait` of the last caller.
 
 ## Reference
 
-Key-by-key schema: [`tenant.yaml` → `queues`](../reference/tenant-config.md#queues).
+Key-by-key schema: [the `Queue` document](../reference/tenant-config.md#queue).

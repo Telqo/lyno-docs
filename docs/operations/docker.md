@@ -61,21 +61,24 @@ filtering.
 
 If you genuinely have no choice, you must:
 
-1. set `sip.external_host` and `media.external_ip` to the address the outside
+1. set `sip.externalHost` and `media.externalIp` to the address the outside
    world sees;
-2. narrow `media.rtp_port_min` / `rtp_port_max` to a range small enough to
+2. narrow `media.rtpPortMin` / `rtpPortMax` to a range small enough to
    publish, and publish exactly that range plus the SIP port.
 
-```yaml title="configs/lyno.yaml — bridge networking fallback"
-sip:
-  bind_host: 0.0.0.0
-  bind_port: 5060
-  external_host: 203.0.113.10
+```yaml title="bridge networking fallback"
+configVersion: lyno/v1
+kind: System
+spec:
+  sip:
+    bindHost: 0.0.0.0
+    bindPort: 5060
+    externalHost: 203.0.113.10
 
-media:
-  external_ip: 203.0.113.10
-  rtp_port_min: 16384
-  rtp_port_max: 16584      # 100 concurrent streams, publishable
+  media:
+    externalIp: 203.0.113.10
+    rtpPortMin: 16384
+    rtpPortMax: 16584      # 100 concurrent streams, publishable
 ```
 
 ```yaml title="compose.yaml — bridge networking fallback"
@@ -116,7 +119,7 @@ services:
     user: "1000:1000"
 ```
 
-### 3. Give `data_dir` its own writable volume
+### 3. Give `dataDir` its own writable volume
 
 The configuration mount is read-only and should stay that way. Call logs,
 recordings and voicemail need a volume of their own, **owned by the uid the
@@ -126,11 +129,14 @@ container runs as**:
 sudo mkdir -p /srv/lyno-data && sudo chown 65532:65532 /srv/lyno-data
 ```
 
-```yaml title="configs/lyno.yaml"
-data_dir: /var/lib/lyno
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  dataDir: /var/lib/lyno
 ```
 
-Use an absolute path. `data_dir` is written back exactly as typed, so a relative
+Use an absolute path. `dataDir` is written back exactly as typed, so a relative
 one that works on your laptop follows the configuration into the container and
 resolves somewhere read-only.
 

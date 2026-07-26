@@ -31,7 +31,7 @@ completion.
 ```yaml
 - id: greeting
   type: play
-  file: ../../../sounds/welcome.wav
+  file: ../sounds/welcome.wav
 ```
 
 | Field | Required | Notes |
@@ -87,7 +87,7 @@ or `tenant:<name>/<extension>` when
 
 ### `target.kind: ring_group`
 
-A named group defined in `tenant.yaml`.
+A named group, defined by a [`RingGroup` document](./ring-groups.md) of the same tenant.
 
 ```yaml
 target:
@@ -214,7 +214,7 @@ Plays one of the tenant's menus and follows the key the caller pressed.
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `menu` | yes | A key of the tenant's `ivr_menus`. Checked at startup. |
+| `menu` | yes | The `metadata.name` of an `IVRMenu` of this tenant. Checked at startup. |
 
 A caller who makes no valid choice falls through to the next step. Full
 behaviour, and the three destination types that do not work, are on
@@ -235,7 +235,7 @@ Parks the caller in one of the tenant's queues.
 | Field | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `queue` | yes | — | A key of the tenant's `queues`. Checked at startup. |
-| `timeout` | no | the queue's `max_wait` | Bounds this plan's wait. Can only **shorten** the queue's own limit. |
+| `timeout` | no | the queue's `maxWait` | Bounds this plan's wait. Can only **shorten** the queue's own limit. |
 | `moh` | no | the queue's `moh` | Music class for this plan. |
 
 Nobody answering before the wait runs out continues to the next step. See
@@ -279,7 +279,7 @@ Arms or disarms [recording](../operations/recording.md) for this call.
 - id: rec
   type: record
   action: start
-  confirm: ../../../sounds/recording-on.wav
+  confirm: ../sounds/recording-on.wav
 ```
 
 | Field | Required | Values |
@@ -298,7 +298,7 @@ Sets do-not-disturb for the endpoint that placed the call.
 - id: dnd
   type: dnd
   action: on
-  confirm: ../../../sounds/dnd-on.wav
+  confirm: ../sounds/dnd-on.wav
 ```
 
 | Field | Required | Values |
@@ -316,8 +316,8 @@ Sets or clears call forwarding for the endpoint that placed the call.
   action: set
   mode: always
   collect: true
-  prompt: ../../../sounds/enter-number.wav
-  confirm: ../../../sounds/forward-set.wav
+  prompt: ../sounds/enter-number.wav
+  confirm: ../sounds/forward-set.wav
 ```
 
 | Field | Required | Values |
@@ -336,17 +336,21 @@ that was dialled. See [Feature codes](./feature-codes.md).
 
 `moh` on a `dial` step and the `moh` step both take a class name:
 
-```yaml title="configs/lyno.yaml"
-moh:
-  default: ../sounds/moh/default.wav
-  classes:
-    jazz: ../sounds/moh/jazz.wav
-```
-
-```yaml title="configs/tenants/acme/tenant.yaml"
-moh:
-  classes:
-    jazz: ../../sounds/moh/acme-jazz.wav   # overrides the global jazz
+```yaml
+kind: System
+spec:
+  moh:
+    default: ../sounds/moh/default.wav
+    classes:
+      jazz: ../sounds/moh/jazz.wav
+---
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  moh:
+    classes:
+      jazz: ../sounds/moh/acme-jazz.wav   # overrides the global jazz
 ```
 
 The class `default` resolves to the tenant's `moh.default`, then the global one.

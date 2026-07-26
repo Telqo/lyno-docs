@@ -11,48 +11,67 @@ Voicemail is switched on globally, mailboxes are declared per tenant, and two
 dialplan steps do the work: `voicemail` leaves a message, `voicemail_check`
 plays messages back.
 
-```yaml title="configs/lyno.yaml"
-data_dir: /var/lib/lyno
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  dataDir: /var/lib/lyno
 
-voicemail:
-  enabled: true
-  max_message: 3m
-  min_message: 2s
-  silence_timeout: 8s
-  retention: 2160h            # 90 days
-  prompts_dir: ../sounds/prompts/en
+  voicemail:
+    enabled: true
+    maxMessage: 3m
+    minMessage: 2s
+    silenceTimeout: 8s
+    retention: 2160h            # 90 days
+    promptsDir: ../sounds/prompts/en
 ```
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-mailboxes:
-  "100":
-    name: Alice
-    pin: "4821"
-    email: alice@example.com
-    attach: true
-    delete_after_email: false
-    greeting: ../../sounds/alice-greeting.wav
+```yaml
+configVersion: lyno/v1
+kind: Mailbox
+metadata:
+  name: "100"                 # the account extension whose messages it holds
+  tenant: acme
+spec:
+  displayName: Alice
+  pin: "4821"
+  email: alice@example.com
+  attach: true
+  deleteAfterEmail: false
+  greeting: ../sounds/alice-greeting.wav
 ```
 
-Mailboxes are keyed by the **account extension** whose messages they hold, and a
-key that is not an account extension of the tenant is a validation error.
+`metadata.name` is the **account extension** whose messages the box holds, and a
+name that is not an account extension of the tenant is a validation error.
 
-They live on the tenant rather than inside a dialplan because a mailbox is not a
-dialplan: several plans can leave messages in the same box, and one plan can
+A mailbox is its own document rather than part of a dialplan because a mailbox is
+not a dialplan: several plans can leave messages in the same box, and one plan can
 leave them in a box that is not its own.
 
-Voicemail needs a [`data_dir`](../configuration/data-directory.md). Messages land
-in `<data_dir>/<tenant>/voicemail/<mailbox>/`, as a WAV with a JSON sidecar
+:::tip[A shared mailbox needs an account to own it]
+Because the name must be an account extension, a box for the main number or for
+"nobody answered" needs an `Account` of its own — say extension `190` — even
+though no handset ever registers as it. Give that account a real password anyway:
+an account nobody uses is only safe while nobody can guess it.
+:::
+
+Voicemail needs a [`dataDir`](../configuration/data-directory.md). Messages land
+in `<dataDir>/<tenant>/voicemail/<mailbox>/`, as a WAV with a JSON sidecar
 beside it.
 
 ## Leaving a message
 
-```yaml title="configs/tenants/acme/extensions/100.yaml"
-extension: "100"
-name: Alice
-steps:
-  - {id: ring, type: dial, timeout: 20s, target: {kind: endpoint, endpoint: "100"}}
-  - {id: box,  type: voicemail}
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "100"
+  tenant: acme
+spec:
+  description: Alice
+  steps:
+    - {id: ring, type: dial, timeout: 20s, target: {kind: endpoint, endpoint: "100"}}
+    - {id: box,  type: voicemail}
 ```
 
 An empty `mailbox:` means **this plan's own extension**, which is what makes the
@@ -72,12 +91,12 @@ Recording stops on the first of:
 
 | Stop | Controlled by |
 | --- | --- |
-| `max_message` reached | tenant `voicemail.max_message`, overridden per mailbox. Defaults to **3m** when neither is set. |
-| Silence | `voicemail.silence_timeout`. Zero disables it. |
+| `maxMessage` reached | tenant `voicemail.maxMessage`, overridden per mailbox. Defaults to **3m** when neither is set. |
+| Silence | `voicemail.silenceTimeout`. Zero disables it. |
 | The caller pressed `#` | Hard-coded. `#` is the only key that stops a recording. |
 | The caller hung up | The message is kept. |
 
-A recording shorter than `min_message` is **deleted, not stored** — that is what
+A recording shorter than `minMessage` is **deleted, not stored** — that is what
 stops a mailbox filling with half-second hang-ups. A zero-length recording is
 discarded too.
 
@@ -87,11 +106,16 @@ leaves nothing a reader will trip over.
 
 ## Retrieval
 
-```yaml title="configs/tenants/acme/extensions/*97.yaml"
-extension: "*97"
-name: Check voicemail
-steps:
-  - {id: check, type: voicemail_check}
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "*97"
+  tenant: acme
+spec:
+  description: Check voicemail
+  steps:
+    - {id: check, type: voicemail_check}
 ```
 
 With no `mailbox:` the step opens the mailbox of the **authenticated endpoint
@@ -125,13 +149,13 @@ a PIN set".
 
 ### PINs are stored in the clear
 
-A PIN lives in `tenant.yaml` next to the SIP passwords, under the same `0600`.
+A PIN lives in the configuration next to the SIP passwords, under the same `0600`.
 Hashing a four-digit PIN is theatre — the whole keyspace is ten thousand — and it
 would make resetting one from the editor impossible.
 
 ## Prompts
 
-`prompts_dir` holds the spoken fragments the retrieval menu assembles: "you
+`promptsDir` holds the spoken fragments the retrieval menu assembles: "you
 have" + "three" + "new messages". A fragment that is **absent** is skipped rather
 than treated as an error, so a partial set still announces something; a fragment
 that is **present and cannot be played** fails at startup.
@@ -152,15 +176,18 @@ like 47 is dropped from the sentence rather than approximated.
 A mailbox with an `email:` sends a notification when a message arrives. It needs
 an `smtp:` block, globally or on the tenant:
 
-```yaml title="configs/lyno.yaml"
-smtp:
-  host: smtp.example.com
-  port: 587
-  security: starttls
-  username: pbx@example.com
-  password: "change-me"
-  from: Lyno PBX <pbx@example.com>
-  max_attach: 5m
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  smtp:
+    host: smtp.example.com
+    port: 587
+    security: starttls
+    username: pbx@example.com
+    password: "change-me"
+    from: Lyno PBX <pbx@example.com>
+    maxAttach: 5m
 ```
 
 Validation refuses a mailbox with an `email:` when no relay is configured for
@@ -182,7 +209,7 @@ Authentication is attempted only when `username` is set: `PLAIN`, falling back t
 | --- | --- |
 | Normally | The WAV is attached as `voicemail-<mailbox>-<id>.wav`. |
 | `attach: false` on the mailbox | Not attached. |
-| Longer than `max_attach` | Not attached — some relays refuse large attachments, and the message is in the mailbox either way. |
+| Longer than `maxAttach` | Not attached — some relays refuse large attachments, and the message is in the mailbox either way. |
 | The file could not be read | Not attached; **the mail is still sent**. |
 
 Every case is spelled out for the reader in the `{{.Attached}}` sentence, so the
@@ -217,13 +244,13 @@ smtp:
 | `{{.Received}}` | When it arrived, in the tenant's timezone. |
 | `{{.Duration}}` | `m:ss`, or `h:mm:ss`. |
 | `{{.Attached}}` | A sentence saying whether the recording is attached. |
-| `{{.FeatureCode}}` | The tenant's `feature_codes.voicemail`, empty when unset. |
+| `{{.FeatureCode}}` | The tenant's `featureCodes.voicemail`, empty when unset. |
 
 Anything else is an error at **send** time, not at load time, and the
 notification is then given up on rather than retried.
 
-`{{.FeatureCode}}` is the one place `feature_codes:` is read at all — it is
-printed in the mail, [not dispatched on](./feature-codes.md#the-feature_codes-block-is-not-a-dispatcher).
+`{{.FeatureCode}}` is the one place `featureCodes:` is read at all — it is
+printed in the mail, [not dispatched on](./feature-codes.md#the-featurecodes-block-is-not-a-dispatcher).
 
 ### What happens when mail fails
 
@@ -262,4 +289,4 @@ first pass at startup. Zero keeps messages forever.
 ## Reference
 
 - [`lyno.yaml` → `voicemail`, `smtp`](../reference/global-config.md#voicemail)
-- [`tenant.yaml` → `mailboxes`](../reference/tenant-config.md#mailboxes)
+- [the `Mailbox` document](../reference/tenant-config.md#mailbox)

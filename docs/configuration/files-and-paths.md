@@ -1,102 +1,195 @@
 ---
 id: files-and-paths
-title: Files and paths
+title: Documents and paths
 sidebar_position: 1
-description: The layout on disk, and the one rule about relative paths that catches everybody.
+description: Configuration is a set of documents, not a directory layout — and the one rule about relative paths that catches everybody.
 ---
 
-# Files and paths
+# Documents and paths
 
-## Layout
+## Configuration is a set of documents
 
-```
-configs/
-  lyno.yaml              # shared: listeners, media, trunks, global routing
-  prompts-en.yaml        # the prompt set -tts generates
-  tenants/
-    acme/
-      tenant.yaml            # domains, numbers, accounts, queues, menus, mailboxes
-      extensions/
-        100.yaml             # this tenant's dialplans
-        200.yaml
-    globex/
-      tenant.yaml
-      extensions/
-sounds/
-  welcome.wav
-  closed.wav
-  moh/default.wav
-  prompts/en/            # the generated prompt fragments
+Every document says what it is, so **where it lives carries no meaning**. The
+whole system fits in one file, and it could equally be a file per tenant or a tree
+something generates.
+
+```yaml
+configVersion: lyno/v1     # checked per document, not per file
+kind: Account              # what this document is
+metadata:
+  name: alice              # its identity
+  tenant: acme             # its namespace, for the kinds that have one
+spec:
+  password: s3cret
+  extension: "100"
 ```
 
-`lyno.yaml` holds what every tenant shares. Each tenant directory is
-self-contained, so a tenant can be read, copied or moved on its own.
+Documents in one file are separated by `---`:
 
-These files are **read only, and only at startup**. Everything the PBX writes —
-call logs, recordings, voicemail, do-not-disturb state — goes to a separate
-[data directory](./data-directory.md) and never back here.
+```yaml title="configs/lyno.yaml"
+configVersion: lyno/v1
+kind: System
+spec:
+  sip: { bindHost: 0.0.0.0, bindPort: 5060, transports: [udp] }
+  timezone: Europe/Amsterdam
+---
+configVersion: lyno/v1
+kind: Tenant
+metadata:
+  name: acme
+spec:
+  domains: [acme.pbx.example.com]
+---
+configVersion: lyno/v1
+kind: Account
+metadata:
+  name: alice
+  tenant: acme
+spec:
+  password: s3cret
+  extension: "100"
+```
 
-Two keys control the discovery:
+Point `-config` at that file, or at a directory, which is walked recursively for
+`*.yaml` and `*.yml`. A directory holding no such file is an error rather than an
+empty configuration.
 
-| Key | File | Default | Resolves against |
-| --- | --- | --- | --- |
-| `tenants_dir` | `lyno.yaml` | `tenants` | the directory holding `lyno.yaml` |
-| `extensions_dir` | `tenant.yaml` | `extensions` | the tenant's own directory |
+:::note[This replaced a directory layout]
+A tenant used to be a directory holding a `tenant.yaml`, and a dialplan a file
+beneath it. That meant the same text meant different things depending on where it
+was filed, and it forced a layout on anyone generating configuration. If you are
+looking at older examples with `tenants/acme/extensions/200.yaml` in them, they
+describe a format this build no longer reads.
+:::
 
-Every subdirectory of `tenants_dir` that holds a tenant file is loaded. A
-tenant's `name` defaults to its directory name when omitted.
+## The kinds
+
+| Kind | Scope | What it is |
+| --- | --- | --- |
+| `System` | global | The one singleton: listeners, media, data, security. |
+| `Trunk` | global | A carrier. A `tenant:` in its spec reserves it for one. |
+| `InboundOverride` | global | Redirects a number regardless of who claims it. |
+| `Tenant` | global | A customer's identity: domains, DIDs, caller ID. |
+| `Account` | tenant | A SIP endpoint and its extension number. |
+| `Extension` | tenant | A dialplan: ordered steps. |
+| `RingGroup` | tenant | Extensions that ring together. |
+| `Queue` | tenant | Callers wait here until an agent is free. |
+| `IVRMenu` | tenant | A keypad menu, shared by that tenant's dialplans. |
+| `Mailbox` | tenant | Voicemail, keyed by the extension it belongs to. |
+| `InboundRoute` | tenant | Where one of this tenant's DIDs is delivered. |
+| `OutboundRoute` | either | With a tenant, tried first; without one, the fallback. |
+
+An unknown `kind` is refused at startup with the accepted list, so `-validate` is
+the authority on what your build takes.
+
+### Identity and namespace
+
+`metadata.name` is the resource's identity: a trunk's name, an account's SIP
+username, a mailbox's extension, a dialplan's number. `System` is the exception —
+it is a singleton and needs no name.
+
+A tenant-scoped kind also needs `metadata.tenant`. A queue called `support` in one
+tenant has nothing to do with one of the same name in another, exactly as
+extension 100 does not.
+
+`OutboundRoute` is the single kind that may omit it. Without a tenant it is the
+**global fallback**, tried when a tenant's own routes match nothing — so leaving
+the field off is a meaningful choice rather than an omission.
+
+`Trunk` keeps its tenant as a *spec* field instead, because a global trunk
+reserved for a tenant is not a trunk that lives inside one.
+
+### Order lives in the data
+
+`InboundRoute`, `OutboundRoute` and `InboundOverride` carry a `priority`,
+ascending, with ties broken on `metadata.name`:
+
+```yaml
+kind: OutboundRoute
+metadata: { name: emergency }
+spec:
+  priority: 10          # lower is tried first
+  pattern: ^112$
+  trunk: carrier
+```
+
+Outbound routes are first-match-wins, so precedence has to live somewhere. If
+reading order decided it, precedence would depend on document order within a file
+and file order within a directory — the exact dependency on layout this format
+removes.
+
+Saving renumbers priorities as `10, 20, 30…`. The order survives a round trip;
+your own integers do not.
 
 ## The path rule
 
-This is the one that bites:
+Every relative path resolves against **one root**: the directory `-config` names,
+or that path itself when it is a directory. Never against the document that
+declares the path.
 
-- Paths in **`lyno.yaml`** resolve against the directory holding `lyno.yaml`.
-- Paths in **`tenant.yaml` and extension files** resolve against the **tenant
-  directory**.
+So with `-config configs/lyno.yaml`, a shared `sounds/` folder at the repository
+root is `../sounds/…` from every document, wherever it is filed:
 
-So a shared `sounds/` folder at the repository root is `../sounds/…` from
-`configs/lyno.yaml`, but `../../../sounds/…` from
-`configs/tenants/acme/extensions/200.yaml` — because it resolves relative to
-`configs/tenants/acme/`, not to the file itself.
-
-```yaml title="configs/lyno.yaml"
-moh:
-  default: ../sounds/moh/default.wav        # configs/ → sounds/
+```yaml
+kind: System
+spec:
+  moh:
+    default: ../sounds/moh/default.wav      # configs/ → sounds/
+---
+kind: Extension
+metadata: { name: "200", tenant: acme }
+spec:
+  steps:
+    - type: play
+      file: ../sounds/welcome.wav           # the same prefix, from any document
 ```
 
-```yaml title="configs/tenants/acme/extensions/200.yaml"
-steps:
-  - type: play
-    file: ../../../sounds/welcome.wav       # configs/tenants/acme/ → sounds/
-```
+Resolving against the declaring document instead would give this syntax the old
+semantics, where the same text meant different things depending on where it was
+filed.
 
-Absolute paths are left untouched and are the safest option when the layout is
-not under your control.
+Absolute paths are left untouched and are the safest option when the layout is not
+under your control.
 
 :::note[Absolute in memory, relative on disk]
 Loading makes every path absolute; saving converts it back to a path relative to
-the configuration directory. This matters if you write configuration files with
-your own tooling: keep them relative, exactly as `lyno -configure` writes them.
+the configuration root. This matters if you generate configuration with your own
+tooling: keep paths relative, exactly as `lyno -configure` writes them. A relative
+`-config` once produced cwd-relative paths that were written back verbatim and
+re-prefixed on the next load, doubling the directory each time — which is why a
+test now saves and loads twice.
 :::
 
-### `data_dir` is the exception
+### `dataDir` is the exception
 
-`data_dir` — global and per tenant — is the one path **written back exactly as
-you typed it**. Making `/var/lib/lyno` relative to the configuration file would
-turn it into `../../../var/lib/lyno`, which breaks the moment that file moves.
+`dataDir` — global and per tenant — is the one path **written back exactly as you
+typed it**. Making `/var/lib/lyno` relative to the configuration file would turn
+it into `../../../var/lib/lyno`, which breaks the moment that file moves.
 
-A relative `data_dir` still *resolves* against the configuration directory when
-it is read. It is simply not rewritten on save.
+A relative `dataDir` still *resolves* against the configuration root when it is
+read. It is simply not rewritten on save.
 
-## Files are rewritten, not edited
+## Strict decoding
 
-`lyno -configure` regenerates the YAML from the parsed configuration. **Comments
-are not preserved.** If you keep the configuration in version control and
-maintain comments by hand, edit the files by hand too, and use the editor only
-for exploration.
+A misspelt key is a **startup error**, not a setting that quietly does nothing.
+That holds for the document bodies too: a spec is re-encoded and run back through
+the strict decoder, because YAML's own node decoding does not inherit that
+setting and would silently accept a typo.
 
-Files are written atomically with mode `0600`, because they contain SIP
-passwords.
+Keys are camelCase throughout: `bindHost`, `callerId`, `ringTimeout`, `dataDir`.
+
+## Documents are rewritten, not edited
+
+`lyno -configure` regenerates the YAML from the parsed configuration.
+
+- **Comments are not preserved**, and priorities are renumbered.
+- Each document is written back to the file it was read from, so a layout you
+  chose survives a save. A file that ends up holding nothing is removed.
+- Files are written atomically with mode `0600`, because they contain SIP
+  passwords.
+
+If you keep configuration in version control and maintain comments by hand, edit
+by hand too and use the editor only for exploration.
 
 ## Validation
 
@@ -107,6 +200,8 @@ passwords.
 Validation is a whole-tree check that collects every problem instead of stopping
 at the first. It covers, among others:
 
+- an unknown `kind`, a missing `configVersion`, a duplicate resource, a
+  tenant-scoped document with no `metadata.tenant`;
 - unsupported codecs or transports;
 - an RTP port range where only one bound is set, or where max ≤ min;
 - trunks without a name or host, duplicate trunk names, a trunk naming an
@@ -117,8 +212,9 @@ at the first. It covers, among others:
   tenant;
 - dialplan steps referencing an unknown ring group, extension, queue, menu,
   mailbox or file, and `goto`/`ivr` jumps that form a loop;
+- a mailbox whose name is not an account extension of its tenant;
 - time conditions with an invalid day, hour range, date or timezone;
-- `data_dir` missing while call logs, recordings or voicemail are enabled;
+- `dataDir` missing while call logs, recordings or voicemail are enabled;
 - API tokens that are guessable, duplicated, scopeless or expired-by-format, and
   a management interface bound off-host without TLS.
 
@@ -129,7 +225,7 @@ Saving from the editor runs the same validation first, so the editor cannot
 write a file the PBX would refuse to load.
 
 :::caution[Valid is not the same as effective]
-Validation checks that a file is well-formed and internally consistent. It does
-not tell you whether the PBX acts on a setting, and
+Validation checks that a document is well-formed and internally consistent. It
+does not tell you whether the PBX acts on a setting, and
 [several settings it accepts are not read at run time](../operations/security.md#what-does-not-work).
 :::

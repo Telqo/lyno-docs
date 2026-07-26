@@ -39,26 +39,45 @@ belong to.
 
 ## Inbound calls
 
+### Nothing arrives at all
+
+Before chasing routing, establish whether the packet reaches the process. Run
+with `-debug` and watch [the SIP trace](./cli.md#the-sip-trace), which logs one
+line per message received:
+
+```sh
+lyno -config configs/lyno.yaml -headless -debug 2>&1 | grep sip-trace
+```
+
+The trace sits below parsing, routing and the guard, so it sees messages that
+are malformed, addressed to an unknown DID, or banned a moment later. No line
+for an inbound INVITE means the packet never arrived — look at the firewall,
+the NAT, and whether the carrier is sending to the address and port you think.
+A line that *is* there moves the problem to one of the sections below.
+
 ### Inbound rejected while outbound works
 
 Almost always the trunk source address. Open the dashboard's **Trunks** tab and
 read **INBOUND FROM**: those are the addresses a trunk call is accepted from.
 If the carrier's gateway is not listed:
 
-```yaml title="configs/lyno.yaml"
-trunks:
-  - name: carrier
-    host: sip.provider.example
-    inbound:
-      match_ips: ["198.51.100.7", "198.51.100.8"]
+```yaml
+configVersion: lyno/v1
+kind: Trunk
+metadata:
+  name: carrier
+spec:
+  host: sip.provider.example
+  inbound:
+    matchIps: ["198.51.100.7", "198.51.100.8"]
 ```
 
-`match_ips` is *added* to what DNS discovery finds, so it keeps working when
+`matchIps` is *added* to what DNS discovery finds, so it keeps working when
 resolution fails.
 
 ### The call arrives but is rejected as unknown
 
-No tenant claimed the DID. Check, in order: a global `inbound_overrides` entry,
+No tenant claimed the DID. Check, in order: an `InboundOverride` document,
 the trunk's `tenant`, the tenant's `dids.numbers`, its `dids.patterns`, and a
 global `did: "*"` catch-all. Remember that patterns are unanchored unless you
 write `^…$`.
@@ -81,19 +100,19 @@ top to bottom: the tenant's first, then the global ones. Anchor patterns with
 
 ### The call fails with no trunk
 
-Nothing matched and `default_trunk` is unset. Either add a catch-all route or
+Nothing matched and `defaultTrunk` is unset. Either add a catch-all route or
 set a default trunk.
 
 ### The wrong number is presented
 
-Caller ID resolves as the tenant's `caller_id`, then the trunk's. A tenant
+Caller ID resolves as the tenant's `callerId`, then the trunk's. A tenant
 without one inherits the trunk's, which is usually the carrier's main number.
 
 ## Audio
 
 ### No audio in either direction
 
-Either the RTP range is not reachable, or `media.external_ip` is unset while the
+Either the RTP range is not reachable, or `media.externalIp` is unset while the
 PBX is behind NAT. See [Running behind NAT](./nat.md).
 
 ### One-way audio
@@ -168,8 +187,8 @@ Configuration is read once at startup. Restart the PBX.
 ### The setting is in the file, valid, and ignored
 
 Some keys are accepted and never read. The fraud limits, `security.acl`,
-`require_srtp`, SIP TLS and `srtp:`, `recording.retention`, `recording.beep`,
-`storage.s3.max_retry_age`, `voicemail.mwi`, `feature_codes:` and a queue's
+`requireSrtp`, SIP TLS and `srtp:`, `recording.retention`, `recording.beep`,
+`storage.s3.maxRetryAge`, `voicemail.mwi`, `featureCodes:` and a queue's
 `dynamic:` are all in that category. They are listed together under
 [the security guard](./security.md#what-does-not-work), and each is called out on
 its own page.
@@ -203,14 +222,14 @@ Configuration files are mode `0600`. In Docker the process runs as uid 65532;
 either chown the tree to that uid or run the container as the owner. See
 [Docker](./docker.md).
 
-### It refuses to start because of `data_dir`
+### It refuses to start because of `dataDir`
 
 ```
-data_dir is required: call logs, recordings or voicemail are enabled and there is nowhere to write them
+dataDir is required: call logs, recordings or voicemail are enabled and there is nowhere to write them
 ```
 
 Something switched on `cdr`, `recording` or `voicemail`, or a tenant declared
-mailboxes. Set `data_dir`. Validation never checks the directory itself, so an
+mailboxes. Set `dataDir`. Validation never checks the directory itself, so an
 unwritable one is a **startup** failure instead, naming the uid that could not
 write. `-validate` reports the state without failing on it.
 
@@ -246,7 +265,7 @@ to another tenant is **404**, never 403, so ids cannot be probed across tenants.
 
 ### The API bound a port nobody chose
 
-`bind_port` has no default. Zero binds an ephemeral port. Set one.
+`bindPort` has no default. Zero binds an ephemeral port. Set one.
 
 ## Security
 
@@ -263,22 +282,24 @@ limiting entirely.
 ### The carrier got banned
 
 It should not be possible — every address discovered for a trunk is trusted
-automatically, including `match_ips` on a trunk with `auto_ips: false`. If it
+automatically, including `matchIps` on a trunk with `autoIps: false`. If it
 happened, check the **Trunks** tab: an address the carrier is actually calling
 from that is not listed under **INBOUND FROM** is not trusted either.
 
-### Toll fraud is not being blocked
+### A monthly minute cap lets more through than it should
 
-The fraud ceilings under `security.limits` — including `blocked_prefixes` — are
-[configured and not enforced](./security.md#the-fraud-limits-do-nothing). Nothing
-in Lyno caps spend today. Use your carrier's own limits.
+`outboundMinutesPerHour` and `outboundMinutesPerMonth` are counted in memory and
+[are not seeded from the call log at startup](./security.md#the-minute-caps-restart-at-zero),
+so a restart returns them to zero. The concurrency caps and `blockedPrefixes`
+are unaffected. For a hard ceiling on spend, use your carrier's own limits as
+well.
 
 ### Every local call is treated as a trunk call
 
 A trunk's discovered addresses include the loopback address. This only happens
 on a development machine, but it is confusing: local phones never get the chance
 to authenticate. Point the trunk at a real host, or set
-`inbound.auto_ips: false` with explicit `match_ips`.
+`inbound.autoIps: false` with explicit `matchIps`.
 
 ## Getting more detail
 

@@ -13,7 +13,7 @@ and the plan continues with the next one.
 ```yaml
 - id: greeting
   type: play
-  file: ../../../sounds/welcome.wav
+  file: ../sounds/welcome.wav
   when:
     days: [mon, tue, wed, thu, fri]
     hours: "09:00-17:30"
@@ -85,7 +85,7 @@ the announcement after it, and the fall-through rule handles the rest.
 ```yaml
 - id: holiday-notice
   type: play
-  file: ../../../sounds/holiday.wav
+  file: ../sounds/holiday.wav
   when:
     dates: ["2026-12-25", "2026-12-26", "2026-12-30..2027-01-01"]
 

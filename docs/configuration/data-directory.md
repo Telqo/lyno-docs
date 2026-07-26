@@ -2,20 +2,23 @@
 id: data-directory
 title: The data directory
 sidebar_position: 5
-description: data_dir — the one writable tree, what lands in it, and why it is separate from the configuration.
+description: dataDir — the one writable tree, what lands in it, and why it is separate from the configuration.
 ---
 
 # The data directory
 
 Configuration is read once and never written back. Everything the PBX *produces*
 — call logs, recordings, voicemail, and the runtime state behind do-not-disturb
-and forwarding — goes to a separate writable tree named by `data_dir`.
+and forwarding — goes to a separate writable tree named by `dataDir`.
 
-```yaml title="configs/lyno.yaml"
-data_dir: /var/lib/lyno
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  dataDir: /var/lib/lyno
 ```
 
-There is **no default**. Without `data_dir` there is no data plane at all: no
+There is **no default**. Without `dataDir` there is no data plane at all: no
 call log, no recorder, no upload queue. That is a valid way to run Lyno, and it
 is what the shipped example configuration does.
 
@@ -24,29 +27,42 @@ is what the shipped example configuration does.
 Validation refuses a configuration that has nowhere to write:
 
 ```
-data_dir is required: call logs, recordings or voicemail are enabled and there is nowhere to write them
+dataDir is required: call logs, recordings or voicemail are enabled and there is nowhere to write them
 ```
 
 That fires when `cdr.enabled`, `recording.enabled` or `voicemail.enabled` is on
 anywhere — globally or on a tenant — or when any tenant declares `mailboxes`.
 
 Feature codes are the exception. `dnd` and `forward` steps work without a
-`data_dir`; their state simply lives in memory and does not outlive the process.
+`dataDir`; their state simply lives in memory and does not outlive the process.
 The PBX says so at startup rather than refusing to run:
 
 ```
-feature codes are configured but data_dir is not:
+feature codes are configured but dataDir is not:
 do-not-disturb and call forwarding will not survive a restart
 ```
 
+[Webhooks](../operations/webhooks.md) are the other exception, and a sharper
+one. Their queue is durable, so without a `dataDir` there is nowhere to put it
+— but validation does not refuse the configuration. The PBX logs at **error**
+level and carries on serving calls:
+
+```
+webhooks are configured but there is no data_dir to queue them under,
+they will not be sent
+```
+
+Nothing is delivered and nothing is kept for later, so a receiver that is
+merely quiet looks exactly like one that is broken. Check this line first.
+
 ## The path rule does not apply here
 
-`data_dir` is the one path that is **written back exactly as you typed it**.
+`dataDir` is the one path that is **written back exactly as you typed it**.
 Every other path in the configuration is made absolute on load and relative
 again on save; doing that to `/var/lib/lyno` would turn it into
 `../../../var/lib/lyno`, which breaks the moment the configuration file moves.
 
-A relative `data_dir` still resolves against the directory holding `lyno.yaml`,
+A relative `dataDir` still resolves against the directory holding `lyno.yaml`,
 like everything else. An absolute one is the sane choice.
 
 ## Layout
@@ -59,6 +75,8 @@ like everything else. An absolute one is the sane choice.
   recordings/2026/07/26/<id>.wav         plus <id>.json beside it
   uploads/pending/<jobid>.json           the object-store queue
   uploads/failed/<jobid>.json            jobs given up on, never discarded
+  webhooks/pending/<jobid>.json          the webhook delivery queue
+  webhooks/failed/<jobid>.json           deliveries given up on
   acme/
     cdr/2026/07/26/<id>.json             one record per call
     cdr/2026/07/26/index.jsonl           the day's index, for listing
@@ -79,8 +97,12 @@ Two things about that tree are easy to get wrong:
 A tenant's subdirectory is named after the tenant. A tenant can take a directory
 of its own instead:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-data_dir: /srv/acme-recordings
+```yaml
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  dataDir: /srv/acme-recordings
 ```
 
 Like the global one it is written back exactly as typed.
@@ -100,7 +122,7 @@ nothing written here can escape the root — including a hostile SIP `Call-ID`.
 **Nothing is ever named after something the network chose.** A `Call-ID` is a
 field inside a sidecar, never a path element.
 
-`TMPDIR` is repointed at `<data_dir>/tmp` for the process, because the media
+`TMPDIR` is repointed at `<dataDir>/tmp` for the process, because the media
 library otherwise scatters raw conversation audio through the system temporary
 directory.
 

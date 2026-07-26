@@ -16,20 +16,27 @@ agree.
 
 ## Enabling it
 
-```yaml title="configs/lyno.yaml"
-allow_inter_tenant: true
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  allowInterTenant: true
 ```
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-inter_tenant: [globex]
+```yaml
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  interTenant: [globex]
 ```
 
-- The global flag is the ceiling. With it off, a tenant's `inter_tenant` list
+- The global flag is the ceiling. With it off, a tenant's `interTenant` list
   has no effect at all.
 - The per-tenant list is an allowlist of tenants **this** tenant may dial.
 
 The list is one-directional. `acme` naming `globex` lets acme call globex; for
-the reverse, globex must name acme in its own file. That asymmetry is usually
+the reverse, globex must name acme on its own document. That asymmetry is usually
 what you want — a support desk that may reach a customer's extensions without
 the customer being able to dial back in.
 
@@ -37,16 +44,21 @@ the customer being able to dial back in.
 
 Once enabled, a dialplan target may be written `tenant:<name>/<extension>`:
 
-```yaml title="configs/tenants/acme/extensions/300.yaml"
-extension: "300"
-name: Escalate to Globex support
-steps:
-  - id: escalate
-    type: dial
-    timeout: 30s
-    target:
-      kind: endpoint
-      endpoint: "tenant:globex/900"
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "300"
+  tenant: acme
+spec:
+  description: Escalate to Globex support
+  steps:
+    - id: escalate
+      type: dial
+      timeout: 30s
+      target:
+        kind: endpoint
+        endpoint: "tenant:globex/900"
 ```
 
 The same form works inside ring group and follow-me targets:
@@ -78,8 +90,8 @@ configured.
 
 A `tenant:` target is checked at startup:
 
-- the global `allow_inter_tenant` must be on;
-- the calling tenant must list the target tenant in `inter_tenant`;
+- the global `allowInterTenant` must be on;
+- the calling tenant must list the target tenant in `interTenant`;
 - the target tenant and extension must exist.
 
 Any of these failing is a configuration error, not a runtime surprise.

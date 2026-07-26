@@ -7,40 +7,60 @@ description: Do-not-disturb, call forwarding and blind transfer — and why a fe
 
 # Feature codes and transfer
 
-Do-not-disturb and call forwarding are ordinary **dialplan steps**. A feature
-code is therefore an ordinary extension whose number happens to start with `*`.
+Do-not-disturb, call forwarding and voicemail retrieval are ordinary **dialplan
+steps**. A feature code is therefore an ordinary `Extension` document whose
+`metadata.name` happens to start with `*`.
 
-That is not a shortcut. The `extension:` field inside a dialplan file is the
-number, not the filename — every `*.yaml` in the directory is read and keyed by
-what it declares — so a plan can answer on `*78`, and in doing so it gets time
-conditions, the editor and validation for free.
+That is not a shortcut. Nothing restricts a plan's name to digits, so a plan can
+answer on `*78`, and in doing so it gets time conditions, the editor and
+validation for free.
 
-```yaml title="configs/tenants/acme/extensions/dnd-on.yaml"
-extension: "*78"
-name: Do not disturb on
-steps:
-  - id: dnd
-    type: dnd
-    action: on
-    confirm: ../../../sounds/dnd-on.wav
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "*78"
+  tenant: acme
+spec:
+  description: Do not disturb on
+  steps:
+    - id: dnd
+      type: dnd
+      action: "on"
+      confirm: ../sounds/prompts/en/feature-dnd-on.wav
 ```
 
-```yaml title="configs/tenants/acme/extensions/forward-set.yaml"
-extension: "*72"
-name: Set forwarding
-steps:
-  - id: set
-    type: forward
-    action: set
-    mode: always
-    collect: true
-    prompt: ../../../sounds/enter-number.wav
-    confirm: ../../../sounds/forward-set.wav
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "*72"
+  tenant: acme
+spec:
+  description: Set forwarding
+  steps:
+    - id: set
+      type: forward
+      action: set
+      mode: always
+      collect: true
+      prompt: ../sounds/prompts/en/feature-forward-enter.wav
+      confirm: ../sounds/prompts/en/feature-forward-set.wav
 ```
 
-The filename is free — name the file after what it does rather than after the
-code, since an asterisk in a filename fights both `filepath.Glob` and every
-shell an operator will type into.
+Where the document lives is up to you: put all the codes in one file, or keep each
+beside the tenant it belongs to. It carries no meaning either way.
+
+A dialplan is also found **before** an account of the same number, which is what
+lets `*97` work while `100` still rings a phone — and what makes a plan named after
+an account extension the way to give that extension voicemail.
+
+:::tip[Quote `on` and `off`]
+An action is checked against a closed set (`on`, `off`, `toggle` for `dnd`), because
+a misspelled one is the worst failure these steps have: the call sounds exactly the
+same and nothing changes. `lyno -configure` writes `"on"` and `"off"` quoted so a
+round trip cannot turn them into booleans. Either form loads.
+:::
 
 ## `dnd`
 
@@ -111,11 +131,11 @@ Do-not-disturb and forwarding are **runtime state, not configuration**. They liv
 in `features.json` at the root of the [data directory](../configuration/data-directory.md)
 and are never written back into the files that hold SIP passwords.
 
-Without a `data_dir` they still work — they just do not outlive the process, and
+Without a `dataDir` they still work — they just do not outlive the process, and
 the PBX says so at startup:
 
 ```
-feature codes are configured but data_dir is not:
+feature codes are configured but dataDir is not:
 do-not-disturb and call forwarding will not survive a restart
 ```
 
@@ -123,30 +143,38 @@ State belonging to an account that no longer exists is dropped at startup, so
 deleting an account in the editor cannot leave calls forwarding somewhere
 forever.
 
-## The `feature_codes:` block is not a dispatcher
+## The `featureCodes:` block is not a dispatcher
 
-A tenant may also carry a `feature_codes:` block:
+A tenant may also carry a `featureCodes:` block:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-feature_codes:
-  voicemail: "*97"
-  dnd_on: "*78"
-  dnd_off: "*79"
+```yaml
+kind: Tenant
+metadata: { name: acme }
+spec:
+  domains: [acme.pbx.example.com]
+  featureCodes:
+    voicemail: "*97"
+    dndOn: "*78"
+    dndOff: "*79"
 ```
 
-:::danger[Nothing dispatches on it]
-The block is validated — it rejects a code that collides with an account
-extension or a dialplan extension — and the editor offers all eight fields. But
-**no code in it routes a call**. Dialling `*78` reaches the feature only because
-some dialplan file declares `extension: "*78"`.
+:::danger[Nothing dispatches on it, and it blocks what does]
+The block is validated and the editor offers all eight fields. But **no code in it
+routes a call**: `tenant.FeatureCode` has no caller. Dialling `*78` reaches the
+feature only because an `Extension` document is named `*78`.
 
-The one value read at run time is `feature_codes.voicemail`, and only to fill
+Worse, validation refuses a feature code that collides with a dialplan
+extension — so declaring `dndOn: "*78"` here **forbids** the `*78` plan that is the
+only working form. The two cannot coexist.
+
+The one value read at run time is `featureCodes.voicemail`, and only to fill
 `{{.FeatureCode}}` in a
-[voicemail notification email](./voicemail.md#templates). `queue_login`,
-`queue_logout` and `record_toggle` are read by nothing at all.
+[voicemail notification email](./voicemail.md#templates). `queueLogin`,
+`queueLogout` and `recordToggle` are read by nothing at all.
 
-Fill it in if you want the code to appear in notification mail. Do not expect it
-to make a number work.
+**Leave the block out and write the plans.** If you want the retrieval code in
+notification mail, name it literally in the `body:` template instead of using
+`{{.FeatureCode}}`.
 :::
 
 ## Recording toggle
@@ -154,9 +182,12 @@ to make a number work.
 The `record` step arms or disarms recording for one call:
 
 ```yaml
-steps:
-  - {id: rec, type: record, action: start, confirm: ../../../sounds/recording-on.wav}
-  - {id: ring, type: dial, target: {kind: endpoint, endpoint: "100"}}
+kind: Extension
+metadata: { name: "*1", tenant: acme }
+spec:
+  steps:
+    - {id: rec, type: record, action: start, confirm: ../sounds/recording-on.wav}
+    - {id: ring, type: dial, target: {kind: endpoint, endpoint: "100"}}
 ```
 
 | Field | Required | Values |

@@ -7,16 +7,18 @@ description: One JSON file per call, a per-day index, and why it is not an appen
 
 # Call logs
 
-```yaml title="configs/lyno.yaml"
-data_dir: /var/lib/lyno
-
-cdr:
-  enabled: true
-  retention: 8760h      # one year; zero keeps them forever
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  dataDir: /var/lib/lyno
+  cdr:
+    enabled: true
+    retention: 8760h      # one year; zero keeps them forever
 ```
 
 Call logging is off by default and needs a
-[`data_dir`](../configuration/data-directory.md). There is **no per-tenant
+[`dataDir`](../configuration/data-directory.md). There is **no per-tenant
 override**: a system either keeps a record of its calls or it does not, and
 letting one tenant opt out of being logged is not a feature anyone wants to
 explain.

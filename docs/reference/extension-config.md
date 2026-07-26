@@ -1,26 +1,33 @@
 ---
 id: extension-config
-title: Extension files
+title: Extension documents
 sidebar_position: 3
-description: The dialplan file schema — steps, targets and time conditions.
+description: The dialplan schema — steps, targets and time conditions.
 ---
 
-# Extension file reference
+# `Extension` reference
 
-One file per extension, in `<tenant dir>/<extensions_dir>/<number>.yaml`. Paths
-inside resolve against the **tenant directory**.
+A dialplan. `metadata.name` is the **number** it answers for, which is why
+`*78` is an ordinary extension and a feature code needs no special case.
 
 ```yaml
-extension: "200"
-name: "Support follow-me"
-steps: [...]
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  description: Support follow-me
+  steps: [...]
 ```
 
 | Key | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `extension` | string | yes | The number this plan answers for. |
-| `name` | string | no | Label shown in the editor and in logs. |
+| `description` | string | no | Label shown in the editor and in logs. |
 | `steps` | list | yes | Ordered steps, run top to bottom. |
+
+Paths inside resolve against the configuration root, like every other document
+— see [Documents and paths](../configuration/files-and-paths.md).
 
 ## `steps[]`
 
@@ -45,7 +52,7 @@ Type-specific keys:
 | `goto` | `extension` | yes | — | A dialplan extension of this tenant. Checked for loops at startup. |
 | `ivr` | `menu` | yes | — | A key of the tenant's `ivr_menus`. |
 | `queue` | `queue` | yes | — | A key of the tenant's `queues`. |
-| `queue` | `timeout` | no | the queue's `max_wait` | Can only shorten it, never lengthen it. |
+| `queue` | `timeout` | no | the queue's `maxWait` | Can only shorten it, never lengthen it. |
 | `queue` | `moh` | no | the queue's `moh` | Class name. |
 | `voicemail` | `mailbox` | no | this plan's own extension | A key of the tenant's `mailboxes`. |
 | `voicemail` | `greeting` | no | the mailbox's, then the shipped prompts | A WAV path. |
@@ -123,34 +130,39 @@ and the traps around `not`.
 
 ## A complete example
 
-```yaml title="configs/tenants/acme/extensions/200.yaml"
-extension: "200"
-name: "Support follow-me"
-steps:
-  - id: greeting
-    type: play
-    file: ../../../sounds/welcome.wav
-    when:
-      days: [mon, tue, wed, thu, fri]
-      hours: "09:00-17:30"
+```yaml
+configVersion: lyno/v1
+kind: Extension
+metadata:
+  name: "200"
+  tenant: acme
+spec:
+  description: Support follow-me
+  steps:
+    - id: greeting
+      type: play
+      file: ../sounds/welcome.wav
+      when:
+        days: [mon, tue, wed, thu, fri]
+        hours: "09:00-17:30"
 
-  - id: follow-me
-    type: dial
-    moh: default
-    target:
-      kind: followme
-      stages:
-        - targets: ["101"]
-          timeout: 15s
-        - targets: ["100", "external:0612345678"]
-          timeout: 25s
+    - id: follow-me
+      type: dial
+      moh: default
+      target:
+        kind: followme
+        stages:
+          - targets: ["101"]
+            timeout: 15s
+          - targets: ["100", "external:0612345678"]
+            timeout: 25s
 
-  - id: nobody-home
-    type: play
-    file: ../../../sounds/closed.wav
+    - id: nobody-home
+      type: play
+      file: ../sounds/closed.wav
 
-  - id: done
-    type: hangup
+    - id: done
+      type: hangup
 ```
 
 ## Validation

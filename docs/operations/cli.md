@@ -85,7 +85,7 @@ mount that has no data volume.
 
 :::note[`-validate` is not quite read-only]
 Reporting whether the data directory is writable means writing to it. The check
-creates and deletes a `.lyno-write-probe` file inside `data_dir`. Nothing else
+creates and deletes a `.lyno-write-probe` file inside `dataDir`. Nothing else
 on disk is touched.
 :::
 
@@ -97,7 +97,7 @@ stopping at the first, so one run usually tells you everything that is wrong:
 trunk "carrier": registration.enabled requires auth
 tenant acme extension 200 step 1: unknown ring_group "suport"
 tenant acme extension 200 step 2: play requires 'file'
-media: rtp_port_max must be greater than rtp_port_min
+media: rtpPortMax must be greater than rtpPortMin
 ```
 
 Wire it into CI or a pre-commit hook — the repository's `make validate` does
@@ -160,6 +160,7 @@ Docker.
 
 `-debug` adds, among other things:
 
+- **one line per SIP message received** — see [the SIP trace](#the-sip-trace);
 - the outbound route that matched and the number after digit manipulation;
 - the trunk source addresses discovered from DNS, and every change to them;
 - each dialplan step as it runs, and each step skipped by a time condition;
@@ -167,6 +168,42 @@ Docker.
   otherwise be noise at info level.
 
 It is verbose enough that it is a debugging tool rather than a default.
+
+### The SIP trace
+
+`-debug` switches on a trace of every SIP message the PBX **receives**. There is
+no second flag to remember, and with `-debug` off the filter is not installed at
+all, so it costs nothing per packet.
+
+```
+level=DEBUG msg="sip in" component=sip-trace transport=UDP source=198.51.100.7:5060
+  bytes=812 line="INVITE sip:+31201234567@pbx.example.com SIP/2.0"
+  from="\"+31612345678\" <sip:+31612345678@carrier.example>"
+  to="<sip:+31201234567@pbx.example.com>" call_id=... cseq="1 INVITE"
+```
+
+This is the only place that can answer **"did the packet arrive at all"**, which
+is the first question when a carrier stops delivering calls. It sits below
+parsing, below the transaction layer and below every routing decision, so it
+reports messages that are malformed, addressed to an unknown DID, or dropped by
+[the guard](./security.md) a moment later — none of which reach a handler that
+could log them.
+
+Three things it deliberately does not do:
+
+- **It logs a summary, not the message.** A raw SIP message is fifteen lines,
+  which the dashboard's log view renders as fifteen broken rows — and the
+  `Authorization` header inside one carries digest credentials that have no
+  business in a log file somebody might paste into a ticket. The start line plus
+  `From`, `To` and `Call-ID` is what identifies a call.
+- **It never changes or withholds a byte.** Dropping is the guard's job, so this
+  is safe to leave switched on.
+- **It skips keep-alives.** A phone sends a bare CRLF every 30 seconds, and
+  tracing those would bury the messages that matter.
+
+On a stream transport the filter sees whatever the socket read returned rather
+than a whole message, so a chunk with no blank line yet is reported with
+`partial=true` instead of as a truncated message.
 
 ## Exit behaviour
 

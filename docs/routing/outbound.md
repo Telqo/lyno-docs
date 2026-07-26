@@ -12,37 +12,58 @@ trunk carries it and what number is actually sent.
 
 ## The order
 
-1. the calling tenant's `outbound_routes`, in order;
-2. the global `outbound_routes` in `lyno.yaml`, in order;
-3. `default_trunk`, with the number unchanged.
+1. the calling tenant's own `OutboundRoute` documents, in `priority` order;
+2. the `OutboundRoute` documents with no tenant — the global fallback — in `priority` order;
+3. `defaultTrunk`, with the number unchanged.
 
 The first pattern that matches wins — within a list and across the fallback. If
-nothing matches and there is no `default_trunk`, the call fails.
+nothing matches and there is no `defaultTrunk`, the call fails.
 
 ## A route
 
-```yaml title="configs/lyno.yaml"
-outbound_routes:
-  - name: emergency
-    pattern: '^112$'
-    trunk: carrier
+Each route is a document. Without `metadata.tenant` it belongs to the global
+fallback set:
 
-  - name: national
-    pattern: '^0[1-9]\d{8}$'
-    strip: 1
-    prepend: "+31"
-    trunk: carrier
-
-  - name: international
-    pattern: '^\+\d+$'
-    trunk: carrier
-
-default_trunk: carrier
+```yaml
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: emergency
+spec:
+  priority: 10
+  pattern: '^112$'
+  trunk: carrier
+---
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: national
+spec:
+  priority: 20
+  pattern: '^0[1-9]\d{8}$'
+  strip: 1
+  prepend: "+31"
+  trunk: carrier
+---
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: international
+spec:
+  priority: 30
+  pattern: '^\+\d+$'
+  trunk: carrier
+---
+configVersion: lyno/v1
+kind: System
+spec:
+  defaultTrunk: carrier
 ```
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `name` | yes | Label, used in logs and error messages. |
+| `metadata.name` | yes | Label, used in logs, error messages and to break ties. |
+| `priority` | no | Ascending. This is what decides which route is tried first. |
 | `pattern` | yes | Go regular expression matched against the dialled number. |
 | `strip` | no | Digits removed from the **front** of the number. |
 | `prepend` | no | Text put in front of what remains. |
@@ -52,10 +73,14 @@ Manipulation is applied in that order: match, then strip, then prepend. In the
 `national` example, `0201234567` matches, loses its leading `0`, and is sent as
 `+31201234567`.
 
-:::tip[Order beats cleverness]
-Routes are tried top to bottom, so put the specific ones first. `^112$` before
-`^\d+$` is the difference between reaching emergency services and reaching your
-carrier's error announcement.
+:::tip[Order beats cleverness, and order is `priority`]
+Routes are first-match-wins in ascending `priority`, so put the specific ones on
+the lower numbers. `^112$` before `^\d+$` is the difference between reaching
+emergency services and reaching your carrier's error announcement.
+
+Document order is **not** consulted — it cannot be, when a route may live in any
+file. Leave gaps (10, 20, 30) so a route can be inserted later; saving renumbers
+to exactly that.
 :::
 
 ## Per-tenant routes
@@ -63,13 +88,18 @@ carrier's error announcement.
 A tenant's routes are tried before the global ones, which is how one tenant gets
 its own carrier for a subset of numbers without affecting anybody else:
 
-```yaml title="configs/tenants/acme/tenant.yaml"
-outbound_routes:
-  - name: acme-mobile
-    pattern: '^06\d{8}$'
-    strip: 1
-    prepend: "+31"
-    trunk: acme-mobile-carrier
+```yaml
+configVersion: lyno/v1
+kind: OutboundRoute
+metadata:
+  name: acme-mobile
+  tenant: acme                 # this is what makes it acme's own
+spec:
+  priority: 10
+  pattern: '^06\d{8}$'
+  strip: 1
+  prepend: "+31"
+  trunk: acme-mobile-carrier
 ```
 
 Everything acme dials that is not a Dutch mobile falls through to the global
@@ -77,8 +107,8 @@ routes as usual.
 
 ## Caller ID
 
-The number presented is the calling **tenant's** `caller_id`, falling back to
-the **trunk's** `caller_id`. That is what allows several tenants to share one
+The number presented is the calling **tenant's** `callerId`, falling back to
+the **trunk's** `callerId`. That is what allows several tenants to share one
 carrier account and still each present their own number.
 
 ## Calling an external number from a dialplan
@@ -112,5 +142,5 @@ or as a direct target:
   when a call is placed.
 - A call that leaves on the wrong trunk is almost always an earlier route
   matching more broadly than intended — check anchoring (`^` and `$`).
-- A call that fails with no trunk means nothing matched and `default_trunk` is
+- A call that fails with no trunk means nothing matched and `defaultTrunk` is
   unset.
