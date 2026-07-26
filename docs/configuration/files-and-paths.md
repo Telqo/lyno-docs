@@ -12,9 +12,10 @@ description: The layout on disk, and the one rule about relative paths that catc
 ```
 configs/
   lyno.yaml              # shared: listeners, media, trunks, global routing
+  prompts-en.yaml        # the prompt set -tts generates
   tenants/
     acme/
-      tenant.yaml            # domains, numbers, accounts, ring groups, routing
+      tenant.yaml            # domains, numbers, accounts, queues, menus, mailboxes
       extensions/
         100.yaml             # this tenant's dialplans
         200.yaml
@@ -25,10 +26,15 @@ sounds/
   welcome.wav
   closed.wav
   moh/default.wav
+  prompts/en/            # the generated prompt fragments
 ```
 
 `lyno.yaml` holds what every tenant shares. Each tenant directory is
 self-contained, so a tenant can be read, copied or moved on its own.
+
+These files are **read only, and only at startup**. Everything the PBX writes —
+call logs, recordings, voicemail, do-not-disturb state — goes to a separate
+[data directory](./data-directory.md) and never back here.
 
 Two keys control the discovery:
 
@@ -73,6 +79,15 @@ the configuration directory. This matters if you write configuration files with
 your own tooling: keep them relative, exactly as `lyno -configure` writes them.
 :::
 
+### `data_dir` is the exception
+
+`data_dir` — global and per tenant — is the one path **written back exactly as
+you typed it**. Making `/var/lib/lyno` relative to the configuration file would
+turn it into `../../../var/lib/lyno`, which breaks the moment that file moves.
+
+A relative `data_dir` still *resolves* against the configuration directory when
+it is read. It is simply not rewritten on save.
+
 ## Files are rewritten, not edited
 
 `lyno -configure` regenerates the YAML from the parsed configuration. **Comments
@@ -100,8 +115,21 @@ at the first. It covers, among others:
   naming an unknown trunk;
 - domains claimed by more than one tenant, and DIDs claimed by more than one
   tenant;
-- dialplan steps referencing an unknown ring group, extension or file;
-- time conditions with an invalid day, hour range, date or timezone.
+- dialplan steps referencing an unknown ring group, extension, queue, menu,
+  mailbox or file, and `goto`/`ivr` jumps that form a loop;
+- time conditions with an invalid day, hour range, date or timezone;
+- `data_dir` missing while call logs, recordings or voicemail are enabled;
+- API tokens that are guessable, duplicated, scopeless or expired-by-format, and
+  a management interface bound off-host without TLS.
+
+The full list is in the [global](../reference/global-config.md#validation-summary)
+and [tenant](../reference/tenant-config.md#validation) references.
 
 Saving from the editor runs the same validation first, so the editor cannot
 write a file the PBX would refuse to load.
+
+:::caution[Valid is not the same as effective]
+Validation checks that a file is well-formed and internally consistent. It does
+not tell you whether the PBX acts on a setting, and
+[several settings it accepts are not read at run time](../operations/security.md#what-does-not-work).
+:::

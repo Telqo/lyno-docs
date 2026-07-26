@@ -110,6 +110,59 @@ refers to a class by name.
 
 Paths resolve against the **tenant directory**.
 
+## Things a dialplan refers to by name
+
+Queues, IVR menus and mailboxes live on the tenant rather than inside a step, for
+the same reason ring groups do: several dialplans can share one, and a name means
+nothing outside the tenant that defined it.
+
+```yaml
+queues:
+  support:
+    strategy: fewestrecent
+    agents: ["100", "101"]
+
+ivr_menus:
+  main:
+    prompt: ../../sounds/menu-main.wav
+    options:
+      "1": {type: extension, target: "200"}
+
+mailboxes:
+  "100":
+    name: Alice
+    pin: "4821"
+    email: alice@example.com
+```
+
+| Key | Keyed by | Page |
+| --- | --- | --- |
+| `ring_groups` | a name you choose | [Ring groups](../dialplans/ring-groups.md) |
+| `queues` | a name you choose | [Call queues](../dialplans/queues.md) |
+| `ivr_menus` | a name you choose | [IVR menus](../dialplans/ivr.md) |
+| `mailboxes` | the **account extension** whose messages it holds | [Voicemail](../dialplans/voicemail.md) |
+
+## Overriding the global blocks
+
+A tenant may override `recording`, `storage`, `voicemail`, `smtp` and `security`
+field by field — a key it does not mention keeps the global value:
+
+```yaml
+voicemail:
+  max_message: 5m         # this tenant only
+
+smtp:
+  from: Acme Phones <phones@acme.example>
+```
+
+Not all of them take effect. `storage` and `security` are merged and then
+ignored, and only `enabled` and `mode` are honoured from `recording`. The
+[reference](../reference/tenant-config.md#overrides-of-the-global-blocks) has the
+table.
+
+A tenant can also take a `data_dir` of its own instead of a subdirectory of the
+global one — see [The data directory](./data-directory.md).
+
 ## Other keys
 
 | Key | Purpose |
@@ -117,11 +170,11 @@ Paths resolve against the **tenant directory**.
 | `name` | The tenant's identifier. Defaults to the directory name. |
 | `description` | Free text, shown in the editor. |
 | `accounts` | SIP accounts — see [Accounts and extensions](./accounts.md). |
-| `ring_groups` | Named groups — see [Ring groups and follow-me](../dialplans/ring-groups.md). |
 | `inbound_routes` | DID → destination inside this tenant. |
 | `outbound_routes` | Tried before the global routes. |
 | `inter_tenant` | Tenants this one may dial directly. |
 | `extensions_dir` | Where the dialplan files live. Defaults to `extensions`. |
+| `feature_codes` | Validated, and **not dispatched on** — see [Feature codes](../dialplans/feature-codes.md#the-feature_codes-block-is-not-a-dispatcher). |
 
 The full key-by-key listing is in the
 [tenant configuration reference](../reference/tenant-config.md).

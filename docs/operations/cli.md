@@ -2,24 +2,31 @@
 id: cli
 title: Command line
 sidebar_position: 1
-description: Every flag, and the four modes they select between.
+description: Every flag, and the five modes they select between.
 ---
 
 # Command line
 
 ```sh
-lyno [-config PATH] [-validate | -configure] [-headless] [-debug]
+lyno [-config PATH] [-validate | -configure | -tts] [-headless] [-debug]
 ```
+
+There are no subcommands and no positional arguments — everything is a flag.
 
 | Flag | Default | Purpose |
 | --- | --- | --- |
 | `-config` | `configs/lyno.yaml` | Path to the main configuration file. |
-| `-validate` | off | Validate the configuration and exit. |
+| `-validate` | off | Validate the configuration, print a summary and exit. |
 | `-configure` | off | Open the [configuration editor](./configure.md) and exit. |
+| `-tts` | off | Generate [prompt audio](./prompts.md) and exit. |
 | `-headless` | off | Disable the dashboard and log to stderr. |
 | `-debug` | off | Enable debug logging. |
 
-## The four modes
+`-tts` brings its own flags — `-text`, `-out`, `-manifest`, `-voice`, `-model`,
+`-force` and `-voices` — which do nothing without it. They are covered under
+[Prompt audio](./prompts.md).
+
+## The five modes
 
 ```sh
 # 1. Check the configuration without starting anything.
@@ -28,15 +35,22 @@ lyno -config configs/lyno.yaml -validate
 # 2. Edit the configuration in a terminal editor.
 lyno -config configs/lyno.yaml -configure
 
-# 3. Run with the live dashboard (interactive terminal).
+# 3. Generate the prompt set, before the PBX ever runs.
+lyno -tts -manifest configs/prompts-en.yaml
+
+# 4. Run with the live dashboard (interactive terminal).
 lyno -config configs/lyno.yaml
 
-# 4. Run with plain structured logs (systemd, Docker, CI).
+# 5. Run with plain structured logs (systemd, Docker, CI).
 lyno -config configs/lyno.yaml -headless
 ```
 
-`-validate` and `-configure` both exit without starting the PBX. `-configure`
-refuses to run when stdout is not an interactive terminal.
+`-validate`, `-configure` and `-tts` all exit without starting the PBX.
+`-configure` refuses to run when stdout is not an interactive terminal.
+
+Precedence is `-tts`, then `-configure`, then `-validate`. `-tts` is evaluated
+before the configuration is even loaded, so it works against a tree that does not
+validate.
 
 The dashboard is used only when stdout **is** a terminal, so a run under
 systemd or in a container logs plainly even without `-headless`. Pass the flag
@@ -48,13 +62,32 @@ A successful run prints a summary of what was loaded:
 
 ```
 configuration OK
-  sip:        0.0.0.0:5060 [udp]
+  sip:        udp/0.0.0.0:5060
   codecs:     [alaw ulaw]
   timezone:   Europe/Amsterdam
+  data:       /var/lib/lyno (writable)
+  api:        http://127.0.0.1:8080 (2 tokens)
   trunks:     1
   overrides:  0 inbound
   outbound:   3 global routes (default trunk: "carrier")
+  tenants:    1
+    acme (acme.pbx.example.com)
+      accounts 2 · ring groups 1 · dids 1+0 pattern(s) · inbound 1
+      100      Alice                  1 steps
+      200      Support follow-me      4 steps
 ```
+
+The `data:` and `api:` lines only appear when those are configured. The data
+line reports one of `writable`, `does not exist yet; it will be created at
+startup`, `NOT a directory` or `NOT writable by uid N` — informational rather
+than fatal, so `-validate` still passes in CI and against a read-only container
+mount that has no data volume.
+
+:::note[`-validate` is not quite read-only]
+Reporting whether the data directory is writable means writing to it. The check
+creates and deletes a `.lyno-write-probe` file inside `data_dir`. Nothing else
+on disk is touched.
+:::
 
 A failing run writes `error: …` to stderr and exits non-zero. Validation is a
 whole-tree check that collects every problem rather than
@@ -72,9 +105,20 @@ exactly this.
 
 ## Running
 
-Configuration is read **once**, at startup. There is no hot reload and no
-signal that triggers one: restart the process to apply a change. Startup
-returns once the listeners are ready.
+Configuration is read **once**, at startup. Restart the process to apply a
+change. Startup returns once the listeners are ready.
+
+There is exactly one exception. `SIGHUP` reloads the configuration and swaps the
+[management API's](./api.md) tokens — and nothing else. It exists because the
+alternative, restarting to rotate a token, means nobody ever rotates one. A
+configuration that no longer loads, or a token set that is refused, leaves the
+running set alone and logs an error.
+
+```sh
+kill -HUP $(pidof lyno)
+```
+
+`SIGHUP` does nothing when the API is disabled.
 
 ### Under systemd
 
@@ -129,3 +173,9 @@ It is verbose enough that it is a debugging tool rather than a default.
 - `-validate` exits non-zero when the configuration is invalid.
 - The dashboard quits on `q` or `ctrl+c`, stopping the PBX.
 - In headless mode, `SIGINT` and `SIGTERM` shut down cleanly.
+
+Shutdown, in order: the management listener closes first (a caller of an HTTP
+interface can retry, a caller on a trunk cannot), waiting callers are released
+from queues, then active calls are given **ten seconds** to drain, and only then
+are recordings finalised. Calls still up after ten seconds are dropped with a
+warning. There is no graceful drain that waits for a call to end on its own.

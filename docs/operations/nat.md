@@ -1,7 +1,7 @@
 ---
 id: nat
 title: Running behind NAT
-sidebar_position: 5
+sidebar_position: 10
 description: Which side of the NAT you are on decides what you configure — usually nothing.
 ---
 

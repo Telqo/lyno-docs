@@ -18,30 +18,53 @@ of one tenant has nothing to do with extension 100 of another.
 
 ## What it is
 
-- **Configuration is the source of truth.** There is no database and no admin
-  API. What is in the files is what the PBX does, which makes a configuration
-  change reviewable in a diff and a rollback a `git revert`.
+- **Configuration is the source of truth.** There is no database. What is in the
+  files is what the PBX does, which makes a configuration change reviewable in a
+  diff and a rollback a `git revert`.
 - **Multi-tenant from the ground up.** Endpoints are attributed to a tenant by
   the SIP domain they register with; inbound calls by the DID they arrive on.
   The digest realm is the tenant's own domain, so one tenant's credentials
   cannot be replayed against another.
+- **A real dialplan.** Twelve step types: `play`, `dial`, `moh`, `hangup`,
+  `ivr`, `goto`, `queue`, `record`, `voicemail`, `voicemail_check`, `dnd` and
+  `forward`, each optionally gated by a time condition.
+- **It writes things down.** Call logs, recordings and voicemail go to a
+  separate [data directory](./configuration/data-directory.md) and never back
+  into the configuration.
 - **Operated from a terminal.** A live dashboard shows calls, registrations,
-  trunks and logs. A separate editor TUI walks the entire configuration and
-  validates before it writes.
+  trunks, what the security guard is blocking, and logs. A separate editor TUI
+  walks the entire configuration and validates before it writes.
+- **Read over HTTP when you want it.** A [management API](./operations/api.md)
+  serves call logs, recordings, voicemail and status behind scoped bearer
+  tokens. It is off by default.
 - **One static binary.** A distroless container image of roughly 19 MB, or a
   single binary on a host.
 
 ## What it is not
 
 - There is **no hot reload**. Configuration is read at startup; restart the PBX
-  to apply a change.
+  to apply a change. The single exception is `SIGHUP`, which reloads API tokens
+  and nothing else.
 - There is **no transcoding**. Both legs of a bridged call must agree on a
   codec, so Lyno offers the same list (G.711 alaw/ulaw) on both sides.
-- There is **no voicemail, IVR-with-DTMF-input, queue or call recording** in the
-  dialplan today. The step types are `play`, `dial`, `moh` and `hangup`.
-- It is **not a session border controller**. Put it behind a firewall you
-  control and treat the trunk source addresses as the perimeter for inbound
-  calls.
+- There is **no SIP TLS and no SRTP** that works today. The keys exist and are
+  validated; a `tls` listener does not start. Run SIP over UDP or TCP behind a
+  network you control.
+- There is **no attended transfer** and **no message-waiting lamp**. Blind
+  transfer works; a `Replaces` header is stripped.
+- It is **not a session border controller**. The guard rate-limits and bans
+  source addresses, but the fraud ceilings are
+  [configured and not enforced](./operations/security.md#the-fraud-limits-do-nothing).
+  Put it behind a firewall you control and treat the trunk source addresses as
+  the perimeter for inbound calls.
+
+:::caution[Some keys are accepted and do nothing]
+Several settings are validated, offered by the editor, and not yet read at run
+time — the fraud limits, SIP TLS, `recording.retention`, `recording.beep`,
+`voicemail.mwi`, `feature_codes:` and queue `dynamic:` among them. Each is called
+out on the page that covers it, and they are listed together under
+[the security guard](./operations/security.md#what-does-not-work).
+:::
 
 ## How a call is handled
 
@@ -69,7 +92,7 @@ covered in detail in [How a call is routed](./concepts/call-flow.md).
   </a>
   <a className="lyno-card" href="/docs/dialplans/overview">
     <strong>Dialplans</strong>
-    <span>Ordered steps per extension, with time conditions and follow-me.</span>
+    <span>Ordered steps per extension: menus, queues, voicemail, time conditions and follow-me.</span>
   </a>
   <a className="lyno-card" href="/docs/reference/global-config">
     <strong>Reference</strong>

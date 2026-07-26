@@ -69,6 +69,10 @@ inbound_overrides:
 An override without a `destination` only reassigns the tenant; that tenant's own
 inbound routes then run normally.
 
+A destination may name a queue, a menu or a mailbox and pass validation, but only
+`extension` and `ring_group` are actually delivered — see
+[Inbound routing](../routing/inbound.md#destination-types).
+
 ## Door 2 — from an endpoint
 
 Anything not coming from a trunk address is a phone. The SIP domain in the
@@ -96,9 +100,36 @@ Execution runs top to bottom:
 - a step whose [time condition](../dialplans/time-conditions.md) does not match
   is skipped;
 - a `dial` step that **nobody answers continues to the next step** — this is
-  what makes "greet, then follow-me, then announce we are closed" work;
+  what makes "greet, then follow-me, then announce we are closed" work. A
+  `queue` that timed out and an `ivr` nobody chose from behave the same way;
 - a `dial` step that *is* answered bridges the two legs and the plan stops there;
-- `hangup` ends the call.
+- `hangup` ends the call, and so does running off the end of the plan;
+- `goto`, and an `ivr` option pointing at an extension, hand the call to another
+  plan and do not come back. A call may enter at most 20 plans in total.
+
+## Before any of that: the guard
+
+When `security.enabled` is on, a packet from a rate-limited or banned source is
+dropped **before it is parsed** — no message is built, no handler runs, and there
+is no SIP response at all. Trunk addresses and loopback are trusted
+automatically. See [The security guard](../operations/security.md).
+
+## Do-not-disturb and forwarding
+
+Two pieces of runtime state can change the outcome of ringing an extension,
+whichever door the call came through:
+
+- **`forward always`** replaces the extension's targets with the forwarding
+  destination, resolved in the *target's* own tenant, up to five hops deep.
+- **Do-not-disturb** makes the extension contribute **no targets at all** —
+  indistinguishable from a phone that is not registered, so the caller's plan
+  falls through exactly as it would otherwise.
+- **`forward noanswer`** applies afterwards, and only to a `dial` of a single
+  endpoint. Ring groups and follow-me stages are exempt by design.
+
+State lives in `features.json` in the [data
+directory](../configuration/data-directory.md) and is set by
+[feature codes](../dialplans/feature-codes.md).
 
 ## Ringing several devices
 
@@ -111,9 +142,33 @@ acknowledged with the *parent* context, not the fork context that was just
 cancelled to stop the losers. A loser that answers during that cancel race is
 ACKed and immediately hung up, which shows up as a very short answered leg.
 
+## Transfer
+
+A phone in a bridged call can send `REFER`, from either leg. The PBX points the
+other party at the new destination and rebuilds the bridge from the two
+survivors. A transfer can only reach somewhere the tenant could have dialled
+itself. Attended transfer is not supported — a `Replaces` header is stripped and
+the transfer degrades to blind. See
+[Feature codes and transfer](../dialplans/feature-codes.md#blind-transfer).
+
 ## Media
 
 Lyno bridges the two legs and proxies RTP. There is **no transcoding**, so the
 same codec list is offered on both sides; a mismatch surfaces as a bridge error
 rather than as silence. Endpoints behind NAT are dialled at the source address
 observed during REGISTER, not the address advertised in their Contact header.
+
+RFC 2833 telephone-event is always offered alongside the configured codecs.
+Without it every keypad feature — menus, PINs, feature codes — would be silently
+dead, so it is not something you configure.
+
+Every call is **plain RTP**. `srtp:` on a listener and `media.savp_profile` are
+accepted by validation and never applied.
+
+## What gets written down
+
+A call that is answered leaves a [call log record](../operations/call-logs.md),
+and may leave a [recording](../operations/recording.md) or a
+[voicemail message](../dialplans/voicemail.md). All three go to the
+[data directory](../configuration/data-directory.md), never back into the
+configuration.

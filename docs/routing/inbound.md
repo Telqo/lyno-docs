@@ -52,8 +52,41 @@ inbound_routes:
 | Field | Values |
 | --- | --- |
 | `did` | The number as it arrives, or `*` for a catch-all inside the tenant. |
-| `destination.type` | `extension` or `ring_group` |
+| `destination.type` | Use `extension` or `ring_group` — see below. |
 | `destination.target` | The extension number, or the ring group name. |
+| `record` | Optional. Overrides the [recording](../operations/recording.md) mode for this number. |
+
+## Destination types
+
+The schema defines seven destination types, and validation checks all of them —
+including that the queue, menu or mailbox you named actually exists.
+
+| Type | Delivered |
+| --- | --- |
+| `extension` | yes |
+| `ring_group` | yes |
+| `queue` | **no** |
+| `ivr` | **no** |
+| `voicemail` | **no** |
+| `external` | **no** |
+| `hangup` | **no** |
+
+:::danger[Only `extension` and `ring_group` reach the caller]
+The other five pass validation and then, at run time, log `invalid destination
+type` and answer the call with **404**. A DID pointed at a queue does not ring;
+it fails.
+
+Point the number at an `extension` whose plan starts with the step you wanted:
+
+```yaml
+inbound_routes:
+  - did: "+31201234567"
+    destination: {type: extension, target: "300"}   # 300.yaml starts with a queue step
+```
+
+That is better configuration anyway — the number picks up time conditions and a
+fallback along the way.
+:::
 
 Routes are matched in order. A tenant with a single number usually needs one
 route; a tenant with a block usually adds a `*` catch-all at the end so an
@@ -94,6 +127,9 @@ inbound_overrides:
 | `did` | yes | The number, or `*` as a global catch-all. |
 | `tenant` | yes | The tenant that will handle the call. |
 | `destination` | no | Pins the destination. Without it, the tenant's own inbound routes run. |
+
+An override's `destination` is delivered by the same code as a tenant's, so the
+[same two types](#destination-types) are the ones that work.
 
 An override is the right tool for temporary redirects — porting a number,
 covering an outage, moving a customer — because it is one entry in one file and

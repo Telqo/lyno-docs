@@ -1,8 +1,8 @@
 ---
 id: docker
 title: Running in Docker
-sidebar_position: 4
-description: Host networking is not optional, and file ownership will bite you exactly once.
+sidebar_position: 9
+description: Host networking is not optional, the data volume is separate, and file ownership will bite you exactly once.
 ---
 
 # Running in Docker
@@ -10,6 +10,7 @@ description: Host networking is not optional, and file ownership will bite you e
 ```sh
 docker run --network host \
   -v /srv/lyno:/etc/lyno:ro \
+  -v /srv/lyno-data:/var/lib/lyno \
   ghcr.io/telqo/lyno:main \
   -config /etc/lyno/configs/lyno.yaml -headless
 ```
@@ -30,13 +31,20 @@ services:
     restart: unless-stopped
     volumes:
       - ./:/etc/lyno:ro
+      - lyno-data:/var/lib/lyno
     command:
       - -config
       - /etc/lyno/configs/lyno.yaml
       - -headless
+
+volumes:
+  lyno-data:
 ```
 
-## Two things decide whether this works
+The second volume is only needed once call logs, recordings or voicemail are
+switched on — but adding it up front costs nothing and saves a restart.
+
+## Three things decide whether this works
 
 ### 1. Use host networking
 
@@ -108,6 +116,50 @@ services:
     user: "1000:1000"
 ```
 
+### 3. Give `data_dir` its own writable volume
+
+The configuration mount is read-only and should stay that way. Call logs,
+recordings and voicemail need a volume of their own, **owned by the uid the
+container runs as**:
+
+```sh
+sudo mkdir -p /srv/lyno-data && sudo chown 65532:65532 /srv/lyno-data
+```
+
+```yaml title="configs/lyno.yaml"
+data_dir: /var/lib/lyno
+```
+
+Use an absolute path. `data_dir` is written back exactly as typed, so a relative
+one that works on your laptop follows the configuration into the container and
+resolves somewhere read-only.
+
+Recordings are the one thing here that grows without bound — and
+[nothing prunes them](./recording.md#retention-is-not-applied) — so keeping them
+off the configuration mount is a size decision as much as a privacy one.
+
+`-validate` prints whether the directory is writable by the uid it is running as,
+which is the quickest way to check a mount before starting:
+
+```sh
+docker run --rm -v /srv/lyno:/etc/lyno:ro -v /srv/lyno-data:/var/lib/lyno \
+  ghcr.io/telqo/lyno:main -config /etc/lyno/configs/lyno.yaml -validate
+```
+
+```
+  data:       /var/lib/lyno (NOT writable by uid 65532)
+```
+
+See [The data directory](../configuration/data-directory.md).
+
+## The management API and host networking
+
+With `network_mode: host` the API's default loopback bind is genuinely reachable
+from the host, which is what makes it useful without exposing it. Under bridge
+networking a loopback bind is reachable only from inside the container; binding
+it wider requires `api.tls`, which validation enforces. See
+[Management API](./api.md).
+
 ## Tags
 
 | Tag | Meaning |
@@ -143,4 +195,6 @@ own, being explicit keeps the intent visible in the compose file.
    change surfaces here rather than at restart.
 3. Recreate the container.
 
-Calls in progress are dropped on restart; there is no graceful drain.
+Shutdown releases queued callers, then gives active calls **ten seconds** to
+drain before dropping them, and finalises recordings afterwards. There is no
+graceful drain that waits for calls to end on their own.

@@ -12,7 +12,7 @@ schema with no behaviour, the decision packages are pure, and only the lowest
 layer touches SIP and media.
 
 ```
-cmd/lyno            flags, logging, signals, TUI wiring
+cmd/lyno            flags, logging, signals, TUI wiring, prompt generation
 internal/config     YAML schema (global + per tenant), loading, validation
 internal/tenant     tenant registry: lookup by domain, per-tenant routing
 internal/pbx        composition root and lifecycle
@@ -20,8 +20,20 @@ internal/registrar  server-side REGISTER: digest auth + contact store
 internal/trunk      trunk registration and inbound identification
 internal/routing    DID→tenant assignment, inbound map, outbound patterns
 internal/dialplan   step registry, compiled plans, time conditions
-internal/call       call classification, forking, bridging, playback
-internal/audio      WAV validation and in-memory cache
+internal/call       call classification, forking, bridging, playback, transfer
+internal/queue      call queues: waiting callers, agents, four strategies
+internal/voicemail  mailboxes, messages and the retrieval state machine
+internal/feature    runtime do-not-disturb and forwarding state
+internal/recording  stereo capture, metadata sidecar, hand-off to storage
+internal/cdr        the call log: one record per call plus a per-day index
+internal/storage    local disk and S3 back ends, and the upload queue
+internal/data       the writable tree, confined to one root per tenant
+internal/mail       SMTP delivery of voicemail notifications
+internal/sbc        source-address guard, rate limits and fraud ceilings
+internal/api        HTTP management interface: routes, token auth, scopes
+internal/tlsx       certificate loading with reload
+internal/tts        ElevenLabs client used to generate prompt audio
+internal/audio      WAV validation, in-memory cache, trimming and levelling
 internal/event      event bus decoupling the core from the TUI
 internal/sipua      User-Agent and Server identity headers
 internal/tui        Bubble Tea dashboard and configuration editor
@@ -30,6 +42,22 @@ internal/tui        Bubble Tea dashboard and configuration editor
 The layering is `config` → `tenant`/`routing`/`trunk` → `call`/`dialplan` →
 `pbx`. The `call` package takes a `DialplanRunner` interface rather than
 importing `dialplan`, purely to break an import cycle.
+
+The packages that own written state — `data`, `cdr`, `recording`, `voicemail`,
+`queue`, `storage`, `mail`, `sbc` — know nothing about the configuration schema.
+The translation happens where they are wired up, in `pbx`.
+
+## Two planes
+
+Configuration is read once and never written back by the running PBX.
+Everything the PBX *produces* goes to the
+[data directory](../configuration/data-directory.md) instead. That split is why
+the shipped container mounts its configuration read-only and needs a second,
+writable volume.
+
+`internal/data` is what enforces it: every root is opened with `openat` and every
+path resolved inside it, so nothing written can escape — including a hostile SIP
+`Call-ID`, which is always a field in a file and never a path element.
 
 ## Everything is compiled at startup
 
@@ -40,6 +68,10 @@ arrives. Sound files are validated and cached in memory at the same point, so a
 bad WAV fails at startup instead of mid-call.
 
 The consequence is that there is **no hot reload**. Restart to apply a change.
+
+There is one deliberate exception: `SIGHUP` reloads the
+[management API's](../operations/api.md) tokens and nothing else, because the
+alternative — restarting to rotate a token — means nobody ever rotates one.
 
 ## The event bus
 
@@ -76,7 +108,13 @@ surprising enough to be worth knowing when reading logs or traces:
 - Trunk source addresses are the authorisation for inbound calls. Nothing else
   gates them, so the firewall in front of the PBX matters.
 - Endpoint calls always authenticate, in the realm of the tenant domain.
+- The [guard](../operations/security.md) rate-limits and bans source addresses
+  before their packets are parsed. The **fraud ceilings are configured and not
+  enforced**, and neither is SIP TLS — read that page before relying on either.
 - Configuration files are written mode `0600` because they contain SIP
-  passwords.
+  passwords. Data files are `0600` and data directories `0700`, because a
+  recording is a conversation.
+- The management API is off by default, binds loopback, and refuses a wider bind
+  address without TLS.
 - The container image is distroless and runs as uid 65532, with no shell and no
   package manager.

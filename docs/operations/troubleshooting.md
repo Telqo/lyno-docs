@@ -1,7 +1,7 @@
 ---
 id: troubleshooting
 title: Troubleshooting
-sidebar_position: 6
+sidebar_position: 11
 description: The failures that actually happen, and where to look first.
 ---
 
@@ -139,9 +139,40 @@ device resolves to nothing. Check the **Endpoints** tab: an account that never
 registered still appears there, which distinguishes "phone is off" from "account
 does not exist".
 
+**If the phone *is* registered**, suspect do-not-disturb. DND makes an extension
+contribute no targets, which is deliberately indistinguishable from an
+unregistered phone at the ringing stage. Look for the extension in
+`features.json` in the data directory, or dial the tenant's DND-off plan.
+Forwarding is the other candidate — the call is going somewhere, just not there.
+
+### A DID rings nothing and the caller gets 404
+
+The destination type. Only `extension` and `ring_group` are delivered; a DID
+pointed at a `queue`, `ivr`, `voicemail`, `external` or `hangup` destination
+passes validation and then fails the call with `invalid destination type` in the
+log. Point it at an extension whose plan starts with that step — see
+[Inbound routing](../routing/inbound.md#destination-types).
+
+### A menu key does nothing and the plan moves on
+
+Same cause, one level down. An IVR option of type `queue`, `ivr` or `voicemail`
+logs `destination type … is not wired up yet` and the menu falls through to the
+next step. Point the key at an `extension` instead.
+
 ### A change to the YAML has no effect
 
 Configuration is read once at startup. Restart the PBX.
+
+`SIGHUP` reloads API tokens and **only** API tokens; it is not a general reload.
+
+### The setting is in the file, valid, and ignored
+
+Some keys are accepted and never read. The fraud limits, `security.acl`,
+`require_srtp`, SIP TLS and `srtp:`, `recording.retention`, `recording.beep`,
+`storage.s3.max_retry_age`, `voicemail.mwi`, `feature_codes:` and a queue's
+`dynamic:` are all in that category. They are listed together under
+[the security guard](./security.md#what-does-not-work), and each is called out on
+its own page.
 
 ## Trunks
 
@@ -171,6 +202,76 @@ rather than stopping at the first.
 Configuration files are mode `0600`. In Docker the process runs as uid 65532;
 either chown the tree to that uid or run the container as the owner. See
 [Docker](./docker.md).
+
+### It refuses to start because of `data_dir`
+
+```
+data_dir is required: call logs, recordings or voicemail are enabled and there is nowhere to write them
+```
+
+Something switched on `cdr`, `recording` or `voicemail`, or a tenant declared
+mailboxes. Set `data_dir`. Validation never checks the directory itself, so an
+unwritable one is a **startup** failure instead, naming the uid that could not
+write. `-validate` reports the state without failing on it.
+
+### Voicemail works but no lamp lights on the phone
+
+There is no message-waiting indication. `voicemail.mwi` is accepted and does
+nothing, and a phone's `SUBSCRIBE` is answered `405`. Email notification and the
+`voicemail_check` step are the two ways anybody learns about a message.
+
+### Recordings are filling the disk
+
+Nothing prunes them — `recording.retention` is accepted and not applied. Prune
+by day directory yourself; see
+[Call recording](./recording.md#retention-is-not-applied).
+
+## The management API
+
+### Every recording download returns 500
+
+`api.recordings.presign` is on. No storage backend can presign, and there is
+deliberately no fallback to streaming. Turn it off.
+
+### A request returns 400 naming query parameters
+
+An unknown query parameter is an error rather than a silent full listing. Check
+the spelling against the [accepted set](./api.md#filtering-and-pagination).
+
+### A token sees an empty list, or a 404 for a record that exists
+
+Tenant scoping. A `?tenant=` the token may not see is **403**; a record belonging
+to another tenant is **404**, never 403, so ids cannot be probed across tenants.
+`/v1/security/*` refuses a tenant-scoped token outright.
+
+### The API bound a port nobody chose
+
+`bind_port` has no default. Zero binds an ephemeral port. Set one.
+
+## Security
+
+### A real customer is locked out
+
+Open the dashboard's **Security** tab and press `x` on their address, or
+`DELETE /v1/security/bans/{ip}`. Then work out why: repeated authentication
+failures usually mean a phone left configured with an old password, retrying
+forever.
+
+Adding their prefix to `security.allow` exempts them from banning and rate
+limiting entirely.
+
+### The carrier got banned
+
+It should not be possible — every address discovered for a trunk is trusted
+automatically, including `match_ips` on a trunk with `auto_ips: false`. If it
+happened, check the **Trunks** tab: an address the carrier is actually calling
+from that is not listed under **INBOUND FROM** is not trusted either.
+
+### Toll fraud is not being blocked
+
+The fraud ceilings under `security.limits` — including `blocked_prefixes` — are
+[configured and not enforced](./security.md#the-fraud-limits-do-nothing). Nothing
+in Lyno caps spend today. Use your carrier's own limits.
 
 ### Every local call is treated as a trunk call
 
