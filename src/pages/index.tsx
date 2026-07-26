@@ -59,10 +59,11 @@ steps:
     target:
       kind: followme
       stages:
-        - targets: ["101"]          # Bob's desk
+        # Bob's desk first, then Alice and Bob's mobile
+        - targets: ["101"]
           timeout: 15s
         - targets: ["100", "external:0612345678"]
-          timeout: 25s              # Alice + Bob's mobile
+          timeout: 25s
 
   - id: nobody-home
     type: play
@@ -153,63 +154,63 @@ inbound_routes:
 
 /* ── content ──────────────────────────────────────────────────────────── */
 
-const WHY = [
+const MODEL = [
   {
-    title: 'It’s files, not a control panel',
-    body: 'A tenant is a folder. A dialplan is a file. Opening hours change in a pull request, get a review, and bad ideas get a git revert — instead of clicking through forms at 2 a.m.',
+    title: 'The files are the source of truth',
+    body: 'There is no database and no admin API. A tenant is a folder, a dialplan is a file, and what is in them is what the PBX does — so a change is a diff, a review is a pull request, and a rollback is git revert.',
     icon: 'M14 3v5h5M6 3h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM9 13h6M9 17h6',
   },
   {
-    title: 'Tenants stay in their lane',
-    body: 'Every customer brings its own domains, numbers and extension plan. Passwords live in the tenant’s own realm, so acme’s credentials never open globex’s door.',
+    title: 'Tenants are separated by domain and DID',
+    body: 'Phones are attributed to a tenant by the SIP domain they register with, inbound calls by the DID they arrive on. The digest realm is the tenant’s own domain, so one tenant’s credentials cannot be replayed against another. Extension 100 can exist in every tenant.',
     icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6',
   },
   {
-    title: 'Boring to operate, on purpose',
-    body: 'Configuration is read once at startup and validated as a whole — every mistake reported in one pass, before the PBX takes a single call. Restart to apply. That’s the ops manual.',
+    title: 'Read once, validated as a whole',
+    body: 'Configuration is loaded at startup and checked in a single pass, with every error reported at once rather than one per run. There is no hot reload: restart the PBX to apply a change.',
     icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   },
 ];
 
 const FEATURES = [
   {
-    title: 'Multi-tenant for real',
-    body: 'The SIP domain picks the tenant for phones, the DID picks it for inbound calls, and the digest realm keeps every password at home. Extension 100 exists five times without a fight.',
-    icon: 'M17 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M22 20v-2a4 4 0 0 0-3-3.87M15 3.13a4 4 0 0 1 0 7.75',
-  },
-  {
-    title: 'Trunks that find themselves',
-    body: 'Provider gateways are discovered from DNS and refreshed every five minutes. A carrier that moves its gateways on a Friday does not take your inbound calls with it.',
+    title: 'Carrier trunks',
+    body: 'Register with a provider or authenticate by source IP. Gateway addresses come from DNS, refreshed every five minutes.',
     icon: 'M4 12a8 8 0 0 1 8-8M20 12a8 8 0 0 1-8 8M12 8a4 4 0 0 1 4 4M12 16a4 4 0 0 1-4-4',
   },
   {
-    title: 'Dialplans read top to bottom',
-    body: 'play, dial, moh, hangup — in order. A dial nobody answers falls through to the next step, which is why “greet, ring everyone, say we’re closed” is one short file.',
+    title: 'Number routing',
+    body: 'Outbound routes match on regex, then strip and prepend before picking a trunk. Inbound routes map a DID to an extension or ring group.',
+    icon: 'M3 12h12M11 8l4 4-4 4M19 5v14M21 5v14',
+  },
+  {
+    title: 'Dialplans',
+    body: 'Ordered steps per extension: play, dial, moh, hangup. A dial nobody answers falls through to the next step.',
     icon: 'M4 6h16M4 12h10M4 18h13M18 10l3 2-3 2',
   },
   {
-    title: 'Follow-me that follows',
-    body: 'The desk first, then the mobile, then the colleague. First answer wins and everyone else stops ringing — including a loser that answered a heartbeat too late.',
+    title: 'Follow-me and ring groups',
+    body: 'Ring in stages, or everyone at once. The first answer wins and the remaining legs are cancelled.',
     icon: 'M17 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0M17 11l2 2 4-4',
   },
   {
-    title: 'Opening hours built in',
-    body: 'Days, hour ranges that wrap midnight, holiday date ranges, a timezone per tenant. Any step can carry a when: — and not: true inverts it when you feel brave.',
+    title: 'Time conditions',
+    body: 'Days, hour ranges that wrap midnight and holidays, in the tenant’s timezone. Any step can carry a when:.',
     icon: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   },
   {
-    title: 'A dashboard in your terminal',
-    body: 'Calls, registrations, trunk state and logs, filterable by tenant — the numbers on screen always describe what you’re looking at. -headless when it’s systemd’s turn to watch.',
+    title: 'Terminal dashboard',
+    body: 'Calls, endpoints, trunks and logs in one view. Filter by tenant and every counter follows.',
     icon: 'M3 4h18v13H3zM8 21h8M12 17v4',
   },
   {
-    title: 'An editor that can’t break prod',
-    body: 'lyno -configure walks the whole configuration, validates before it writes, and refuses to delete anything still referenced. It cannot save a file the PBX would refuse to load.',
+    title: 'Configuration editor',
+    body: 'lyno -configure walks the whole config, validates before writing, and refuses to delete anything still referenced.',
     icon: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
   },
   {
-    title: 'One 19 MB binary',
-    body: 'A distroless image with no shell and no database to babysit, or a single Go binary on a host. If you can run a static binary, you can run a phone company.',
+    title: 'One static binary',
+    body: 'A single Go binary, or a distroless image of about 19 MB. No shell in it, no database beside it.',
     icon: 'M21 16V8l-9-5-9 5v8l9 5zM3.3 7.5 12 12.5l8.7-5M12 22V12.5',
   },
 ];
@@ -258,59 +259,56 @@ function Hero() {
             <span className={styles.caret} aria-hidden="true" />
           </a>
           <span className={styles.claim}>
-            is a complete <span className={styles.titleAccent}>phone system</span>.
+            Multi-tenant PBX.{' '}
+            <span className={styles.titleAccent}>Plain YAML.</span>
           </span>
         </h1>
 
         <p className={styles.subtitle}>
-          Lyno is an open-source, multi-tenant PBX in one Go binary. Extensions,
-          trunks and opening hours are YAML files — versioned in git, reviewed
-          like code.
+          Every tenant, trunk, account, extension and dialplan is a YAML file —
+          read once at startup, validated as a whole, versioned in git.
         </p>
 
         <div className={`${styles.actions} ${styles.actionsCenter}`}>
           <Link className={styles.btnPrimary} to="/docs/quick-start">
-            Get a dial tone
+            Quick start
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M5 12h13M13 6l6 6-6 6" />
             </svg>
           </Link>
           <a className={styles.btnGhost} href="#the-file">
-            What&rsquo;s in the folder
+            See the configuration
           </a>
         </div>
 
         <p className={styles.proof}>
-          one binary · 19 MB image · no database · no web panel
+          one static binary · ~19 MB image · no database · no admin API
         </p>
       </div>
     </header>
   );
 }
 
-function Why() {
+function Model() {
   return (
     <section className={styles.section}>
       <div className={styles.wrap}>
-        <span className={styles.eyebrow}>Why Lyno</span>
-        <h2 className={styles.sectionTitle}>
-          Phone systems got complicated. Lyno disagrees.
-        </h2>
+        <span className={styles.eyebrow}>How it works</span>
+        <h2 className={styles.sectionTitle}>Three things to know up front</h2>
         <p className={styles.sectionLead}>
-          Somewhere between the rack in the closet and the cloud panel with four
-          hundred checkboxes, phone systems stopped being something one person
-          could hold in their head. Lyno is the counter-offer.
+          Lyno makes a few decisions for you and sticks to them. Everything else
+          on this page follows from these three.
         </p>
 
         <div className={styles.why}>
-          {WHY.map((w) => (
-            <div key={w.title} className={styles.whyCard}>
+          {MODEL.map((m) => (
+            <div key={m.title} className={styles.whyCard}>
               <div className={styles.featureIcon}>
-                <Icon path={w.icon} />
+                <Icon path={m.icon} />
               </div>
-              <h3 className={styles.featureTitle}>{w.title}</h3>
-              <p className={styles.featureBody}>{w.body}</p>
+              <h3 className={styles.featureTitle}>{m.title}</h3>
+              <p className={styles.featureBody}>{m.body}</p>
             </div>
           ))}
         </div>
@@ -329,18 +327,19 @@ function Configuration() {
         <div className={styles.showcase}>
           <div>
             <span className={styles.eyebrow}>Configuration</span>
-            <h2 className={styles.sectionTitle}>This is the whole thing. Really.</h2>
+            <h2 className={styles.sectionTitle}>Three kinds of file, and that is all</h2>
             <p className={styles.sectionLead}>
-              One shared file for listeners, trunks and global routing. One
-              folder per tenant, self-contained enough to copy between machines.
-              One file per extension. There is no step four.
+              One global file for the SIP listeners, carrier trunks and outbound
+              routes. One folder per tenant holding its domains, numbers,
+              accounts and inbound routes — self-contained enough to copy
+              between machines. One file per extension holding its dialplan.
             </p>
             <p className={styles.showcaseNote}>
-              Anything that can be global or per-tenant resolves the same way:
-              the tenant&rsquo;s value if set, otherwise the global one.
-              Validation reads the whole tree and reports every problem in one
-              pass — the editor literally cannot save a config the PBX would
-              refuse.
+              Anything that can be set globally or per tenant resolves the same
+              way: the tenant&rsquo;s value if present, otherwise the global
+              one. <code>lyno -validate</code> checks the whole tree without
+              starting the PBX, and the editor runs that same validation before
+              it writes.
             </p>
             <div className={styles.actions}>
               <Link className={styles.btnBlue} to="/docs/reference/global-config">
@@ -375,12 +374,10 @@ function Configuration() {
 
 function Features() {
   return (
-    <section className={styles.section}>
+    <section className={`${styles.section} ${styles.sectionAlt}`}>
       <div className={styles.wrap}>
-        <span className={styles.eyebrow}>What’s in the box</span>
-        <h2 className={styles.sectionTitle}>
-          Everything a phone system needs. Nothing it doesn’t.
-        </h2>
+        <span className={styles.eyebrow}>Capabilities</span>
+        <h2 className={styles.sectionTitle}>What Lyno does</h2>
         <div className={styles.features}>
           {FEATURES.map((f) => (
             <div key={f.title} className={styles.feature}>
@@ -402,13 +399,11 @@ function Dashboard() {
     <section className={styles.section}>
       <div className={styles.wrap}>
         <span className={styles.eyebrow}>Operations</span>
-        <h2 className={styles.sectionTitle}>Built for people who live in a terminal</h2>
+        <h2 className={styles.sectionTitle}>Run it, watch it</h2>
         <p className={styles.sectionLead}>
-          Start <code>lyno</code> and you&rsquo;re looking at your PBX: calls,
-          registrations, trunks and logs in one view. Filters are global —
-          narrow to a tenant and every number on screen narrows with you. And
-          finished calls stay on screen, because “what just happened?” is the
-          whole reason you opened the dashboard.
+          <code>lyno</code> opens a live dashboard: calls, endpoints, trunks and
+          logs. Add <code>-headless</code> to log to stderr instead, under
+          systemd or in a container.
         </p>
 
         <div className={styles.tuiFrame}>
@@ -429,18 +424,19 @@ function CallToAction() {
   return (
     <div className={styles.wrap}>
       <section className={styles.cta}>
-        <h2 className={styles.ctaTitle}>Ten minutes and a softphone</h2>
+        <h2 className={styles.ctaTitle}>Ten minutes and two softphones</h2>
         <p className={styles.ctaBody}>
-          That&rsquo;s what the quick start needs — no trunk, no carrier
-          contract, no cloud account. Point <code>-config</code> at a path that
-          doesn&rsquo;t exist and Lyno bootstraps a fresh system for you.
+          That is all the quick start needs — no trunk and no carrier contract,
+          which come later and are optional. Point <code>-config</code> at a
+          path that does not exist and Lyno writes a working configuration to
+          start from.
         </p>
         <div className={styles.ctaActions}>
           <Link className={styles.btnPrimary} to="/docs/quick-start">
-            Start the quick start
+            Read the quick start
           </Link>
           <Link className={styles.btnGhost} to="/docs/operations/docker">
-            Or run it in Docker
+            Run it in Docker
           </Link>
         </div>
       </section>
@@ -453,11 +449,11 @@ export default function Home(): ReactNode {
   return (
     <Layout
       title={siteConfig.title}
-      description="Lyno is a multi-tenant PBX in one Go binary. Extensions, trunks and opening hours are YAML files — a phone system that lives in git.">
+      description="Lyno is an open-source multi-tenant PBX in a single Go binary. Trunks, tenants, accounts, extensions and dialplans are YAML files, read and validated once at startup.">
       <main className={styles.page}>
         <Hero />
-        <Why />
         <Configuration />
+        <Model />
         <Features />
         <Dashboard />
         <CallToAction />
