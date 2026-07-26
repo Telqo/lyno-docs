@@ -2,18 +2,26 @@
 id: steps
 title: Step types
 sidebar_position: 2
-description: play, dial, moh and hangup — every field, every default.
+description: All twelve step types — every field, every default.
 ---
 
 # Step types
 
-Every step shares three optional keys:
+There are twelve step types. Every step shares three keys:
 
 | Key | Meaning |
 | --- | --- |
 | `id` | A label used in logs and in the editor. Defaults to the step type. |
-| `type` | `play`, `dial`, `moh` or `hangup`. Required. |
+| `type` | Required. One of the twelve below. |
 | `when` | A [time condition](./time-conditions.md) gating the step. |
+
+| Type | Covered here | Also see |
+| --- | --- | --- |
+| [`play`](#play) [`dial`](#dial) [`moh`](#moh) [`hangup`](#hangup) [`goto`](#goto) | in full | |
+| [`ivr`](#ivr) | the step | [IVR menus](./ivr.md) |
+| [`queue`](#queue) | the step | [Call queues](./queues.md) |
+| [`voicemail`](#voicemail) [`voicemail_check`](#voicemail_check) | the step | [Voicemail](./voicemail.md) |
+| [`dnd`](#dnd) [`forward`](#forward) [`record`](#record) | the step | [Feature codes](./feature-codes.md) |
 
 ## `play`
 
@@ -158,8 +166,9 @@ Ends the call.
   type: hangup
 ```
 
-No fields. Useful as an explicit final step so a plan does not simply run off
-the end, and as a conditional cut-off:
+No fields. A plan that runs off its last step hangs the caller up anyway, so
+`hangup` is for ending a plan **early** — and for making the intent obvious at
+the bottom of a file.
 
 ```yaml
 - id: block-weekends
@@ -167,6 +176,161 @@ the end, and as a conditional cut-off:
   when:
     days: [sat, sun]
 ```
+
+## `goto`
+
+Hands the call to another dialplan of the same tenant. It does not come back.
+
+```yaml
+- id: to-main
+  type: goto
+  extension: "700"
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `extension` | yes | A dialplan extension of this tenant. Checked at startup. |
+
+Jumps are checked when the PBX starts: a plan that points at itself, or a ring of
+plans pointing at each other, refuses to load rather than spinning on the first
+call that reaches it.
+
+```
+tenant acme: dialplan loop 700 → 800 → 700
+```
+
+A call may enter at most **20 plans** in total, which bounds what a caller can
+reach through menu choices.
+
+## `ivr`
+
+Plays one of the tenant's menus and follows the key the caller pressed.
+
+```yaml
+- id: menu
+  type: ivr
+  menu: main
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `menu` | yes | A key of the tenant's `ivr_menus`. Checked at startup. |
+
+A caller who makes no valid choice falls through to the next step. Full
+behaviour, and the three destination types that do not work, are on
+[IVR menus](./ivr.md).
+
+## `queue`
+
+Parks the caller in one of the tenant's queues.
+
+```yaml
+- id: wait
+  type: queue
+  queue: support
+  timeout: 3m
+  moh: jazz
+```
+
+| Field | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `queue` | yes | — | A key of the tenant's `queues`. Checked at startup. |
+| `timeout` | no | the queue's `max_wait` | Bounds this plan's wait. Can only **shorten** the queue's own limit. |
+| `moh` | no | the queue's `moh` | Music class for this plan. |
+
+Nobody answering before the wait runs out continues to the next step. See
+[Call queues](./queues.md).
+
+## `voicemail`
+
+Plays a greeting, plays a beep, and records a message. Then hangs up.
+
+```yaml
+- id: box
+  type: voicemail
+```
+
+| Field | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `mailbox` | no | this plan's own extension | A key of the tenant's `mailboxes`. Checked at startup. |
+| `greeting` | no | the mailbox's greeting, then the shipped prompts | A WAV to play instead. |
+
+## `voicemail_check`
+
+Asks for a PIN and plays a mailbox back.
+
+```yaml
+- id: check
+  type: voicemail_check
+```
+
+| Field | Required | Default | Notes |
+| --- | --- | --- | --- |
+| `mailbox` | no | the authenticated caller's own box | Naming one lets a trunk call reach it. |
+
+With no `mailbox` the step refuses a call that did not authenticate — a call from
+a trunk proved nothing about who placed it. See [Voicemail](./voicemail.md).
+
+## `record`
+
+Arms or disarms [recording](../operations/recording.md) for this call.
+
+```yaml
+- id: rec
+  type: record
+  action: start
+  confirm: ../../../sounds/recording-on.wav
+```
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `action` | yes | `start`, `stop`, `toggle` |
+| `confirm` | no | A WAV played after the change. |
+
+It **arms rather than opens**: the file is created when the call is bridged, so
+put the step in front of the `dial` it applies to.
+
+## `dnd`
+
+Sets do-not-disturb for the endpoint that placed the call.
+
+```yaml
+- id: dnd
+  type: dnd
+  action: on
+  confirm: ../../../sounds/dnd-on.wav
+```
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `action` | yes | `on`, `off`, `toggle` |
+| `confirm` | no | A WAV played once the change has been made. |
+
+## `forward`
+
+Sets or clears call forwarding for the endpoint that placed the call.
+
+```yaml
+- id: set
+  type: forward
+  action: set
+  mode: always
+  collect: true
+  prompt: ../../../sounds/enter-number.wav
+  confirm: ../../../sounds/forward-set.wav
+```
+
+| Field | Required | Values |
+| --- | --- | --- |
+| `action` | yes | `set`, `clear` |
+| `mode` | yes | `always`, `noanswer` — `busy` is refused at startup |
+| `collect` | for `set` | `true`. There is nowhere else the destination could come from. |
+| `prompt` | no | Asks for the destination. |
+| `confirm` | no | Played once the change has been made. |
+
+Both `dnd` and `forward` refuse a call that is not from an authenticated
+endpoint, and only ever change the state of **the caller**, never of the number
+that was dialled. See [Feature codes](./feature-codes.md).
 
 ## Music on hold classes
 

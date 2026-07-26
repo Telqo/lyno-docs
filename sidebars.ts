@@ -42,6 +42,7 @@ const sidebars: SidebarsConfig = {
         'configuration/tenants',
         'configuration/accounts',
         'configuration/trunks',
+        'configuration/data-directory',
       ],
     },
     {
@@ -67,6 +68,10 @@ const sidebars: SidebarsConfig = {
       items: [
         'dialplans/steps',
         'dialplans/ring-groups',
+        'dialplans/ivr',
+        'dialplans/queues',
+        'dialplans/voicemail',
+        'dialplans/feature-codes',
         'dialplans/time-conditions',
         'dialplans/audio',
       ],
@@ -79,13 +84,18 @@ const sidebars: SidebarsConfig = {
         type: 'generated-index',
         title: 'Operations',
         description:
-          'Running the thing: flags, the dashboard, the configuration editor, containers, NAT, and what to do when a call does not arrive.',
+          'Running the thing: flags, the dashboard, the configuration editor, the management API, what the PBX writes down, containers, NAT, and what to do when a call does not arrive.',
         slug: '/operations',
       },
       items: [
         'operations/cli',
         'operations/dashboard',
         'operations/configure',
+        'operations/api',
+        'operations/security',
+        'operations/recording',
+        'operations/call-logs',
+        'operations/prompts',
         'operations/docker',
         'operations/nat',
         'operations/troubleshooting',

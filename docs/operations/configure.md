@@ -34,31 +34,53 @@ Configuration › Tenants › Tenant acme › Extensions › Extension 200
 
 The top level splits into **Tenants** and **Global**.
 
-| Under Tenants | Under Global |
-| --- | --- |
-| Properties: domains, DIDs, caller ID, timezone | Trunks |
-| Accounts | Inbound overrides |
-| Extensions and their steps | Fallback outbound routes and the default trunk |
-| Ring groups | System settings: SIP, media, timezone, inter-tenant |
-| Inbound and outbound routes | Music on hold |
-| Music on hold | |
+| # | Under a tenant | Under Global |
+| --- | --- | --- |
+| 1 | Properties: domains, DIDs, caller ID, timezone | Trunks |
+| 2 | Accounts | Inbound overrides |
+| 3 | Extensions and their steps | Outbound routes and the default trunk |
+| 4 | Ring groups | Music on hold |
+| 5 | Inbound routes | System: SIP listeners, media, timezone, inter-tenant |
+| 6 | Outbound routes | Data and recording |
+| 7 | Music on hold | Object storage |
+| 8 | Queues | Voicemail and mail |
+| 9 | IVR menus | Management API |
+| 10 | Mailboxes | Security: the guard, the ACLs and the fraud limits |
+| 11 | Feature codes | Prompts: speech synthesis and the generated prompt text |
+| 12 | Overrides: recording, storage, voicemail, mail, security | |
 
 Forms adapt to what you are editing: a `dial` step offers a target kind, timeout
-and music-on-hold class, while a `play` step asks for a file.
+and music-on-hold class, a `play` step asks for a file, and an `ivr` step offers
+the tenant's menus by name.
+
+:::caution[The editor offers knobs the PBX ignores]
+Several forms edit configuration that nothing reads at run time — the whole
+Security section apart from the guard's own settings, `require_srtp`, the fraud
+limits, feature codes, `recording.retention` and `recording.beep`, `voicemail.mwi`,
+a queue's dynamic login, and `api.recordings.presign` (which actively breaks
+downloads).
+
+The editor's job is to write valid YAML, and all of these are valid YAML. Check
+the page for a feature before trusting a checkbox — each one is called out where
+it belongs, and they are listed together under
+[the security guard](./security.md#what-does-not-work).
+:::
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
-| `↑` `↓` | Move |
+| `↑` `↓` / `k` `j` | Move |
 | `enter` | Open, edit a field, or toggle a checkbox |
-| `←` `→` | Change a choice (step type, transport, strategy) |
-| `a` | Add an entry |
-| `d` | Delete an entry |
-| `shift+↑` `shift+↓` | Reorder steps, stages and routes — order matters |
+| `space` | Toggle a checkbox |
+| `←` `→` / `h` `l` | Change a choice (step type, transport, strategy) |
+| `a` / `n` | Add an entry |
+| `d` / `delete` / `backspace` | Delete an entry |
+| `shift+↑` `shift+↓` (or `K` `J`) | Reorder steps, stages and routes — order matters |
 | `ctrl+s` | In a form: apply. Elsewhere: validate and save |
-| `esc` | Back, discarding the current form |
+| `esc` | Back, discarding the current form. While editing a field: cancel the edit |
 | `ctrl+q` | Quit, asking for confirmation if there are unsaved changes |
+| `ctrl+c` | Quit immediately |
 
 ## What it guarantees
 

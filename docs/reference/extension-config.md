@@ -29,7 +29,7 @@ Common keys on every step:
 | Key | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `id` | string | no | Label used in logs. Defaults to the step type. |
-| `type` | string | yes | `play`, `dial`, `moh` or `hangup`. |
+| `type` | string | yes | One of the twelve types below. |
 | `when` | object | no | [Time condition](#when) gating the step. |
 
 Type-specific keys:
@@ -42,6 +42,28 @@ Type-specific keys:
 | `dial` | `moh` | no | ringback | Music-on-hold class heard instead of ringback. |
 | `moh` | `moh` | no | `default` | Class name. Runs until the caller hangs up. |
 | `hangup` | — | — | — | No fields. |
+| `goto` | `extension` | yes | — | A dialplan extension of this tenant. Checked for loops at startup. |
+| `ivr` | `menu` | yes | — | A key of the tenant's `ivr_menus`. |
+| `queue` | `queue` | yes | — | A key of the tenant's `queues`. |
+| `queue` | `timeout` | no | the queue's `max_wait` | Can only shorten it, never lengthen it. |
+| `queue` | `moh` | no | the queue's `moh` | Class name. |
+| `voicemail` | `mailbox` | no | this plan's own extension | A key of the tenant's `mailboxes`. |
+| `voicemail` | `greeting` | no | the mailbox's, then the shipped prompts | A WAV path. |
+| `voicemail_check` | `mailbox` | no | the authenticated caller's own box | Required in effect for a call from a trunk. |
+| `record` | `action` | yes | — | `start`, `stop` or `toggle`. |
+| `record` | `confirm` | no | — | A WAV played after the change. |
+| `dnd` | `action` | yes | — | `on`, `off` or `toggle`. |
+| `dnd` | `confirm` | no | — | A WAV played after the change. |
+| `forward` | `action` | yes | — | `set` or `clear`. |
+| `forward` | `mode` | yes | — | `always` or `noanswer`. `busy` is refused at startup. |
+| `forward` | `collect` | for `set` | `false` | Must be `true` when `action: set`. |
+| `forward` | `prompt` | no | — | Asks for the destination. |
+| `forward` | `confirm` | no | — | Played once the change has been made. |
+
+The `extension:` field is the number, **not** the filename — every `*.yaml` in
+the directory is read and keyed by what it declares. That is what lets a plan
+answer on `*78`, which is how [feature codes](../dialplans/feature-codes.md) are
+built.
 
 ## `target`
 
@@ -134,8 +156,24 @@ steps:
 ## Validation
 
 Every step is built and every time condition compiled at startup, so runtime
-never encounters bad configuration. Rejected: an unknown step `type`; `play`
-without `file`; `dial` without `target`; an invalid target `kind`; an unknown
-ring group; an empty `external` number; `followme` with no stages, or a stage
-with no targets; a music-on-hold class no level defines; and any invalid day,
-hour range, date, date range or timezone in a `when` block.
+never encounters bad configuration. Rejected:
+
+- an unknown step `type`;
+- `play` without `file`; `dial` without `target`; an invalid target `kind`; an
+  unknown ring group; an empty `external` number; `followme` with no stages, or
+  a stage with no targets;
+- `goto` without `extension`; a `goto` or `ivr` jump to an unknown plan; a jump
+  that forms a loop;
+- `ivr` without `menu`, or naming a menu the tenant does not define;
+- `queue` without `queue`, or naming a queue the tenant does not define;
+- `voicemail` or `voicemail_check` naming a mailbox the tenant does not define;
+- `record` without a valid `action`; `dnd` without a valid `action`;
+- `forward` without a valid `action` or `mode`, `forward` with `mode: busy`, and
+  `forward` with `action: set` but `collect` unset;
+- a music-on-hold class no level defines;
+- any invalid day, hour range, date, date range or timezone in a `when` block.
+
+Sound files are validated and cached in memory at startup as well — a `play`
+step's `file`, a `prompt` and a `confirm`, and a menu's prompt files. Two are
+**not** checked at startup: a `voicemail` step's `greeting` and a queue's
+`announce`. A bad file there surfaces as a warning during a call.

@@ -1,7 +1,7 @@
 ---
 id: audio
 title: Audio files
-sidebar_position: 5
+sidebar_position: 9
 description: The one WAV format Lyno accepts, how to produce it, and how music on hold classes resolve.
 ---
 
@@ -119,8 +119,12 @@ Omitting `moh` on a `dial` step leaves the caller with normal ringback.
 ## Length and looping
 
 Music-on-hold classes loop until the call moves on. Announcements play once and
-then the plan continues, so an announcement that should be the last thing a
-caller hears needs an explicit `hangup` after it:
+then the plan continues.
+
+A plan that runs off its last step hangs the caller up, so an announcement at the
+bottom of a file does not *need* a `hangup` after it. Writing one anyway makes
+the intent obvious, and it is required when the announcement is not the last
+step:
 
 ```yaml
 - id: closed
@@ -129,3 +133,16 @@ caller hears needs an explicit `hangup` after it:
 - id: done
   type: hangup
 ```
+
+## Generating prompts
+
+The fragments voicemail and the menus assemble are generated from a manifest
+rather than recorded by hand, and `-tts` can produce a one-off announcement in
+the same voice:
+
+```sh
+./bin/lyno -tts -text "We are closed for the holidays" -out sounds/closed.wav
+```
+
+Synthesis happens at configuration time and **never during a call**. See
+[Prompt audio](../operations/prompts.md).

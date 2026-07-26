@@ -189,8 +189,14 @@ rings for ten seconds, then both ring together, and the first to answer wins.
 
 From here the same file can grow office hours (`when:`), a spoken greeting
 (`play` — needs an [8 kHz WAV](./dialplans/audio.md)), music on hold and
-external numbers. The [dialplan pages](./dialplans/overview.md) walk through
-all of it.
+external numbers. It can also grow a [keypad menu](./dialplans/ivr.md), a
+[queue](./dialplans/queues.md) and [voicemail](./dialplans/voicemail.md), each of
+which falls through to the next step in exactly the same way a dial does. The
+[dialplan pages](./dialplans/overview.md) walk through all of it.
+
+Voicemail and recording write files, so they also want a
+[`data_dir`](./configuration/data-directory.md) — the one thing in the
+configuration that is not read-only.
 
 ## Connect the outside world *(optional)*
 

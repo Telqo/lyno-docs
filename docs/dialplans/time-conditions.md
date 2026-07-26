@@ -1,7 +1,7 @@
 ---
 id: time-conditions
 title: Time conditions
-sidebar_position: 4
+sidebar_position: 8
 description: Gating any step on days, hours, dates and a timezone — including holidays and night rates.
 ---
 

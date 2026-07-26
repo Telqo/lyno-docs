@@ -31,6 +31,7 @@ accounts:
 | `password` | yes | Digest password, stored in plain text in the file. |
 | `extension` | yes | The extension number this account belongs to. |
 | `display_name` | no | Caller name shown on internal calls. |
+| `record` | no | Overrides the [recording](../operations/recording.md) mode for calls this account answers or places. Unset follows the tenant. |
 
 ## Registration
 
@@ -78,6 +79,24 @@ If the PBX itself is behind NAT, set `sip.external_host` and
 Every registered device for an extension rings in parallel. The first to answer
 wins and the others are cancelled. This is how a desk phone and a softphone
 share extension 100 without any group configuration.
+
+## Extensions with runtime state
+
+Two things can change what happens when an extension is rung, without any change
+to these files:
+
+- **Do-not-disturb** makes the extension contribute no ring targets, which looks
+  exactly like a phone that is not registered.
+- **Call forwarding** sends the call somewhere else.
+
+Both are set by the endpoint itself through
+[feature codes](../dialplans/feature-codes.md), and both are kept in the
+[data directory](./data-directory.md) rather than written back into
+`tenant.yaml`. An extension whose calls are vanishing and whose phone *is*
+registered is the usual sign of one of them being set.
+
+A mailbox is also keyed by account extension — see
+[Voicemail](../dialplans/voicemail.md).
 
 ## Extensions without an account
 
