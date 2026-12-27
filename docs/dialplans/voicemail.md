@@ -160,15 +160,29 @@ have" + "three" + "new messages". A fragment that is **absent** is skipped rathe
 than treated as an error, so a partial set still announces something; a fragment
 that is **present and cannot be played** fails at startup.
 
-The shipped set is generated rather than recorded by hand — see
-[Prompt audio](../operations/prompts.md).
+Two sets ship — `sounds/prompts/en` and `sounds/prompts/nl` — and the directory
+is the whole of the choice: point a tenant at the Dutch one and its callers hear
+Dutch. Both are generated rather than recorded by hand, and
+[Prompt audio](../operations/prompts.md) covers how, including
+[what a third language needs](../operations/prompts.md#another-language).
 
 :::note[Dates are not announced]
 The envelope announces "Received … at …" and, for messages from today or
 yesterday, says which. **Anything older announces no date at all**: the weekday,
-month and ordinal fragments are never loaded and the shipped prompt set does not
-contain them. Number fragments also only cover 0–20 and the tens, so a minute
-like 47 is dropped from the sentence rather than approximated.
+month and ordinal fragments are never loaded and neither shipped set contains
+them.
+:::
+
+:::note[The set decides the clock]
+A set that records **neither `vm-am` nor `vm-pm`** cannot say which half of the
+day it is, so the hour is announced as a number from 0 to 23 instead. That is
+the Dutch set: "Ontvangen vandaag om veertien uur dertig", where the English one
+says "Received today at two thirty P M".
+
+A minute with no fragment is dropped from the sentence rather than approximated.
+The English set covers 0–20 and the tens, so 14:47 comes out as "at two P M";
+the Dutch set records every number to fifty-nine, because a 24-hour clock needs
+an hour up to twenty-three anyway.
 :::
 
 ## Notification by email

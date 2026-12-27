@@ -35,6 +35,7 @@ spec:
   api: {...}
   security: {...}
   webhooks: {...}
+  configPoll: 60s
 ```
 
 `System` takes no `metadata` — it is a singleton, so it needs no name. A second
@@ -61,6 +62,8 @@ spec:
 | `security` | object | off | [The security guard](../operations/security.md). |
 | `webhooks` | object | — | Delivery defaults for [`Webhook`](./tenant-config.md#webhook) endpoints. |
 | `livekit` | object | — | The LiveKit deployment [mobile apps](../operations/mobile.md) join. A tenant override **replaces** it. |
+| `assets` | object | — | Audio a [fetched configuration](../configuration/remote.md) expects the node to hold. |
+| `configPoll` | duration | — | How often a [fetched configuration](../configuration/remote.md) is checked for changes. Does nothing for one on disk. |
 
 Carrier trunks, DID redirects and fallback outbound routes are no longer keys
 here: each is its own document, covered below.
@@ -132,6 +135,49 @@ spec:
 runtime.
 
 See [Mobile apps](../operations/mobile.md) for how the pieces fit together.
+
+## `assets`
+
+The audio a configuration served over HTTP expects the node to hold. A
+configuration read from disk has no use for it — the files are already beside it
+— so absent is the normal case.
+
+```yaml
+configVersion: lyno/v1
+kind: System
+spec:
+  assets:
+    baseUrl: https://config.example.com/nodes/pbx1/assets/
+    items:
+      - path: sounds/welcome.wav
+        url: welcome.wav
+        sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+```
+
+| Key | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `baseUrl` | string | no | What a relative item `url` resolves against. |
+| `items[].path` | path | yes | The relative path the rest of the configuration uses for the file. Resolves against `-assets`. Listing one twice is refused. |
+| `items[].url` | string | yes | Relative to `baseUrl`, or absolute. |
+| `items[].sha256` | string | yes | Exactly 64 hex characters. Decides whether the file has to be fetched at all. |
+
+A file may be 32 MiB and the whole manifest gets five minutes. Downloads happen
+before validation, and writes cannot leave the asset root. See
+[Configuration over HTTP](../configuration/remote.md#the-audio-it-expects).
+
+## `configPoll`
+
+How often a node checks the URL its configuration came from. On a configuration
+read from disk it does nothing, and startup logs a warning.
+
+| Value | Effect |
+| --- | --- |
+| unset or `0` | The node does not watch for changes. |
+| `< 10s` | **Refused.** The endpoint may render a whole fleet to answer. |
+| `10s` or more | Checked on that interval, and at once on `SIGHUP`. |
+
+Negative is refused. A change makes the node restart itself once its calls have
+ended — see [Applying a change](../configuration/reload.md#a-node-that-polls).
 
 ## `sip`
 
@@ -441,7 +487,7 @@ voicemail:
 | `minMessage` | duration | `0` | Anything shorter is discarded, not stored. Must not exceed `maxMessage`. |
 | `silenceTimeout` | duration | `0` (off) | Stops the recording after continuous silence. |
 | `retention` | duration | `0` | Zero keeps messages forever. Applied by a 24-hour janitor. |
-| `promptsDir` | path | — | The spoken fragments the retrieval menu assembles. |
+| `promptsDir` | path | — | The spoken fragments the retrieval menu assembles. Also picks the language: `sounds/prompts/en` or `sounds/prompts/nl`. |
 | `mwi` | bool | `true` | **Validated and never applied — there is no NOTIFY sender.** |
 
 See [Voicemail](../dialplans/voicemail.md).
@@ -630,5 +676,6 @@ The whole tree is checked at load, and every problem is reported:
 - `security`: negative rates, `authFailures` or `maxTracked`; `banDuration`
   longer than `banMax`; a malformed prefix in `allow`, `deny` or any `acl` list;
   negative limits; an empty `blockedPrefixes` entry.
+- `configPoll`: negative, or positive and under ten seconds.
 - Across tenants: a domain claimed twice; a DID claimed twice.
 - Per tenant: see the [tenant reference](./tenant-config.md).

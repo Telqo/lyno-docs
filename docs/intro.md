@@ -49,9 +49,9 @@ of one tenant has nothing to do with extension 100 of another.
 
 ## What it is not
 
-- There is **no hot reload**. Configuration is read at startup; restart the PBX
-  to apply a change. The single exception is `SIGHUP`, which reloads API tokens
-  and nothing else.
+- There is **no hot reload**. Configuration is read at startup, and
+  [a change](./configuration/reload.md) takes a restart. `SIGHUP` reloads API
+  tokens and nothing else.
 - There is **no transcoding**. Both legs of a bridged call must agree on a
   codec, so Lyno offers the same list (G.711 alaw/ulaw) on both sides.
 - There is **no SIP TLS and no SRTP** that works today. The keys exist and are

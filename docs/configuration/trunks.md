@@ -1,7 +1,7 @@
 ---
 id: trunks
 title: Trunks
-sidebar_position: 4
+sidebar_position: 5
 description: Connecting to a carrier — registration, caller ID, and how inbound source addresses are discovered.
 ---
 

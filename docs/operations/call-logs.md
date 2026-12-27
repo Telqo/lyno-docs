@@ -47,7 +47,13 @@ delete.
 
 Listing would be slow against thousands of files, so every day directory also
 carries an `index.jsonl` — one compact line per call, appended at commit and
-regenerable from the records themselves.
+[regenerable from the records themselves](#rebuilding-the-index).
+
+A line also names, in `parties`, the extensions whose own list the call belongs
+on: the one that placed it, the one that answered it and, when nobody did, every
+one it rang. `won` says that somebody picked up, which `ans` does not, because a
+menu, a queue and a mailbox answer too. That is what
+[an app's call list](./mobile.md#the-apps-call-list) is made of.
 
 Records are written **directly and synchronously, never over the event bus**. The
 bus drops events when a subscriber falls behind, which is right for a dashboard
@@ -61,6 +67,35 @@ left there is promoted to a real record with `incomplete: true` and
 `cause: incomplete`, ending at the marker's last modification time.
 
 A marker whose record was already committed only gets its index line repaired.
+
+### Rebuilding the index
+
+```sh
+lyno -config /etc/lyno/configs/lyno.yaml -reindex
+lyno -config /etc/lyno/configs/lyno.yaml -reindex -from 2026-07-01 -to 2026-07-31
+```
+
+`-reindex` regenerates the day indexes of every tenant from the records and
+exits. It is needed in two cases: an index was damaged or deleted, or an upgrade
+added a field to it. `parties` and `won` are such fields. Lines written before
+them only know who placed a call, or who answered one from a trunk.
+
+`-from` and `-to` are inclusive days in each tenant's own timezone. Leave them
+out to rebuild everything.
+
+It may run **next to a PBX that is taking calls**, and for that reason leaves
+alone any day a call can still be added to: today, yesterday until an hour after
+midnight, and any day with a call still in progress. The output names what it
+skipped; run it again later for those days.
+
+```
+acme: rebuilt 31 days, 4182 records
+acme: skipped 2026-08-01, a call can still be added to it
+```
+
+Run it **as the user the PBX runs as**. A data directory that belongs to another
+user is refused, because a rebuilt index is readable by its owner only, and one
+written by root would leave the PBX unable to read its own listings.
 
 ## What a record contains
 
@@ -76,7 +111,7 @@ A marker whose record was already committed only gets its index line repaired.
 | `steps[]` | Every dialplan step: `id`, `type`, `skipped`, `at`, `result`, `error`. |
 | `legs[]` | Every leg rung: `target`, `kind`, `start`, `answer`, `end`, `sip_status`, `won`, `cause`. |
 | `digits[]` | DTMF the caller sent, with the step it arrived in. |
-| `answered_by` | Which extension picked up. |
+| `answered_by` | Who picked up first. A transfer from an app does not change it; the target is a further leg with `won`. |
 | `incomplete` | True for a record recovered from a marker. |
 
 `cause` comes from a closed set, so a report can group by it: `answered`,
@@ -86,11 +121,14 @@ A marker whose record was already committed only gets its index line repaired.
 Digits collected by a `voicemail_check` step are deliberately **not** recorded —
 that step collects a PIN.
 
-:::caution[The `queue`, `recording` and `voicemail` fields are always empty]
-A record declares fields linking it to a queue, a recording and a voicemail
-message, and the index line carries `rec` and `vm` booleans derived from them.
-**Nothing in the call path ever fills them in.** The link runs the other way too
-— the `cdr` field in a recording's sidecar is empty for the same reason.
+`recording.id` names the call's [recording](./recording.md), and `rec` in the index
+line says there is one. Calls from before that link existed have neither, even
+when a recording of them exists.
+
+:::caution[The `queue` and `voicemail` fields are always empty]
+A record declares fields linking it to a queue and a voicemail message, and the
+index line carries a `vm` boolean. **Nothing in the call path ever fills them
+in.** The `cdr` field in a recording's sidecar is empty as well.
 
 Correlate by time and `call_id` instead.
 :::
@@ -123,7 +161,7 @@ curl -H "Authorization: Bearer $T" \
 | `direction` | `inbound`, `outbound`, `internal`. |
 | `number` | Substring across `from`, `to` and `did`. |
 | `answered` | `true` or `false`. |
-| `trunk`, `extension` | Exact. |
+| `trunk`, `extension` | Exact. `extension` matches who placed the call, or who answered one from a trunk — not everyone it rang. |
 | `cursor`, `limit` | Newest first; `limit` defaults to 100, caps at 1000. |
 
 Listing reads only the index files and skips whole day directories outside the

@@ -73,6 +73,8 @@ Page map, so a change lands in the right place:
 | The two doors, routing decisions | `docs/concepts/call-flow.md` |
 | Packages, layering, upstream quirks | `docs/concepts/architecture.md` |
 | Layout, path rule, validation overview | `docs/configuration/files-and-paths.md` |
+| Fetching over HTTP, asset root, cache, manifest | `docs/configuration/remote.md` |
+| Applying a change: restart, `SIGHUP` for tokens, `configPoll`, `-no-restart` | `docs/configuration/reload.md` |
 | `tenant.yaml` prose | `docs/configuration/tenants.md` |
 | Accounts, registration, NAT for phones | `docs/configuration/accounts.md` |
 | Trunks, registration, IP discovery | `docs/configuration/trunks.md` |

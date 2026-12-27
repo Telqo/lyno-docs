@@ -49,6 +49,8 @@ const sidebars: SidebarsConfig = {
       },
       items: [
         'configuration/files-and-paths',
+        'configuration/remote',
+        'configuration/reload',
         'configuration/tenants',
         'configuration/accounts',
         'configuration/trunks',

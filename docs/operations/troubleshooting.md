@@ -183,6 +183,9 @@ next step. Point the key at an `extension` instead.
 Configuration is read once at startup. Restart the PBX.
 
 `SIGHUP` reloads API tokens and **only** API tokens; it is not a general reload.
+`configPoll` works only for a configuration fetched over HTTP: set on one read
+from disk it does nothing, and startup logs a warning saying so. See
+[Applying a change](../configuration/reload.md).
 
 ### The setting is in the file, valid, and ignored
 

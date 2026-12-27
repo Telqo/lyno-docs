@@ -151,6 +151,10 @@ filed.
 Absolute paths are left untouched and are the safest option when the layout is not
 under your control.
 
+When the documents were [fetched over HTTP](./remote.md) there is no directory
+that `-config` names, so `-assets` names the root instead. The rule does not
+change — one root, never the declaring document — only which directory it is.
+
 :::note[Absolute in memory, relative on disk]
 Loading makes every path absolute; saving converts it back to a path relative to
 the configuration root. This matters if you generate configuration with your own

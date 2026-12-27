@@ -166,7 +166,8 @@ A phone in a bridged call can send `REFER`, from either leg. The PBX points the
 other party at the new destination and rebuilds the bridge from the two
 survivors. A transfer can only reach somewhere the tenant could have dialled
 itself. Attended transfer is not supported — a `Replaces` header is stripped and
-the transfer degrades to blind. See
+the transfer degrades to blind. A native app has no dialog to send a `REFER` on
+and [asks over HTTP](../operations/mobile.md#transferring-a-call). See
 [Feature codes and transfer](../dialplans/feature-codes.md#blind-transfer).
 
 ## Media

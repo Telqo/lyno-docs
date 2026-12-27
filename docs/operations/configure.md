@@ -103,7 +103,8 @@ with comments, edit the YAML by hand and use the editor read-only, or accept
 that the editor owns the files.
 :::
 
-The PBX reads configuration only at startup, so **restart it** after saving.
+The PBX reads configuration only at startup, so
+[restart it](../configuration/reload.md) after saving.
 
 ## Bootstrapping a new system
 

@@ -1,7 +1,7 @@
 ---
 id: tenants
 title: Tenants
-sidebar_position: 2
+sidebar_position: 3
 description: The Tenant document — domains, DIDs, caller ID, timezone and music on hold — and the documents that live inside one.
 ---
 

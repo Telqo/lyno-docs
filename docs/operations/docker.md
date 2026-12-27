@@ -194,6 +194,19 @@ Always run with `-headless` in a container. The dashboard needs an interactive
 terminal, and while Lyno detects a non-terminal stdout and falls back on its
 own, being explicit keeps the intent visible in the compose file.
 
+## Changing the configuration
+
+A configuration on a mount is read once, so restart the container to apply a
+change:
+
+```sh
+docker restart -t 15 lyno
+```
+
+A container that [fetches its configuration](../configuration/remote.md) and has
+`configPoll` set replaces its own process instead. See
+[Applying a change](../configuration/reload.md).
+
 ## Upgrading
 
 1. Pull the new image.

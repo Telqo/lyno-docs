@@ -219,8 +219,13 @@ allows it, or a number the tenant's own outbound routes accept. Anything else is
 refused — otherwise a compromised phone would be a toll-fraud tool with no
 credentials required.
 
-Only one transfer runs at a time per call, and only the first resolved target is
-used; a transfer never forks.
+Only one transfer runs at a time per call, and for a `REFER` only the first
+resolved target is used; it never forks.
+
+A [mobile app](../operations/mobile.md#transferring-a-call) asks for a transfer
+over HTTP instead of with a `REFER`. The rules on where it may go are the same,
+but it rings every phone of the target and keeps the original call up until one
+answers.
 
 :::note[Why a refused transfer is not a 4xx]
 The media library answers `202 Accepted` and builds its client dialog before

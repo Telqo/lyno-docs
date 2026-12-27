@@ -1,7 +1,7 @@
 ---
 id: accounts
 title: Accounts and extensions
-sidebar_position: 3
+sidebar_position: 4
 description: SIP credentials, extension numbers, registration and what happens when several devices share one extension.
 ---
 

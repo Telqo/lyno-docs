@@ -137,14 +137,66 @@ Login is public — the credentials are the body.
 | `PUT /v1/mobile/device` | Update the push registration. |
 | `GET /v1/mobile/voicemail` | This extension's messages. |
 | `GET /v1/mobile/voicemail/{id}` · `/audio` | One message, and its audio. |
+| `POST /v1/mobile/voicemail/{id}/read` | Mark a message read. |
 | `DELETE /v1/mobile/voicemail/{id}` | Delete a message. |
-| `GET /v1/mobile/cdr` | This extension's call history, cursor-paged. |
+| `GET /v1/mobile/cdr` | This extension's [own call list](#the-apps-call-list), cursor-paged. |
+| `GET /v1/mobile/recordings/{id}/audio` | The [recording](#recordings) of one of its own calls. |
 | `POST /v1/mobile/calls` | Place a call: `{"to": "..."}`. |
+| `POST /v1/mobile/calls/{call_id}/hangup` | End a call this extension is on. |
+| `POST /v1/mobile/calls/{call_id}/transfer` | [Hand the call on](#transferring-a-call): `{"to": "..."}`. |
 | `POST /v1/mobile/livekit/token` | A fresh join token for a room: `{"room": "..."}`. |
 
 A room the extension was never offered answers **404, never 403**. A room name
 is a record id, and confirming that one exists for somebody else would turn
-the endpoint into an enumerator.
+the endpoint into an enumerator. The hangup and transfer routes follow the same rule
+for a call id.
+
+**Fetching the audio does not mark a message read.** An app may download a
+recording only to cache it, so the app says when somebody has actually listened.
+`/read` answers `{"status": "read"}`. A message that was already read, or that
+the owner has filed in another folder from a handset, stays where it is, and
+that is not an error.
+
+### The app's call list
+
+`GET /v1/mobile/cdr` lists the calls this extension **placed, answered or
+missed**. A ring group call that a colleague picked up is on the colleague's
+list and not on this one.
+
+Each row carries `missed`: this extension was rung and nobody picked up. Use it
+rather than `answered`, which only says that the PBX took the call. A caller who
+rang out into voicemail was answered by the mailbox, and is still a missed call.
+
+The route takes `from`, `to`, `number`, `cursor` and `limit`, with the same
+meaning as on [`/v1/cdr`](./api.md#filtering-and-pagination).
+
+#### Recordings
+
+Each row also carries `recorded`. When it is true,
+`GET /v1/mobile/recordings/{id}/audio` serves the audio, with the `id` of the row.
+
+Only the extension that **placed** the call and the one that **picked it up** may
+listen. A phone that only rang, a colleague, and whoever the call was transferred
+to get the same 404 as for an id that does not exist. `recorded` can be false for
+a moment after a call, until the file is finished.
+
+Calls recorded before the call log named its recording answer 404 too, and
+`-reindex` does not change that. The audio is still there for an operator on
+[`/v1/recordings`](./api.md#recordings--recordingsread).
+
+:::caution[Access follows the extension number, not the person]
+Give an extension to somebody else and their app can play the recordings of the
+calls the previous user placed or answered on it. Use a new number when that
+matters.
+:::
+
+A local file supports `Range`; one from a bucket is sent whole. The route never
+redirects, whatever [`recordings.presign`](./api.md#what-does-not-work) says,
+because the app's token would travel along.
+
+Days indexed by an older version only know who placed a call, or who answered
+one from a trunk. [Rebuild their indexes](./call-logs.md#rebuilding-the-index)
+once after upgrading to fill in the rest.
 
 Two operator routes sit alongside them, on an ordinary API token:
 
@@ -171,6 +223,89 @@ Grants live in memory only, by design. A grant that does not survive a restart
 is a call setup that fails loudly within 60 seconds — the app sees the call not
 connect and retries. A persisted grant would be a stored credential needing its
 own sweeping, revocation and `0600` story, for no benefit.
+
+## Ending a call from the app
+
+**Leaving the room does not hang up.** `livekit/sip` keeps its own participant
+in the room when the app disconnects, and with it the SIP leg toward the PBX —
+the far end would be left listening to silence until they gave up. An app that
+ends a call therefore says so:
+
+```http
+POST /v1/mobile/calls/{call_id}/hangup
+```
+
+`call_id` is the one the app already holds: from the `mobile.ringing` payload
+for a call it answered, or from the `POST /v1/mobile/calls` response for one it
+placed. The PBX deletes that call's room, the bridge sends `BYE`, and the call
+ends through the ordinary path — CDR, `call.ended` webhook and all.
+
+It answers `{"status": "ended"}`, and does so again if the call was already
+over: the app and the far end racing to hang up is not an error. A call the PBX
+never set up for this extension answers 404.
+
+Called while an offer is **still ringing**, it withdraws the app leg for every
+device on the extension — the desk phones ring on. An app that merely declines
+on one device should not call it; it has nothing to tell the PBX.
+
+After a [transfer](#transferring-a-call) the same route still works for the app
+that transferred: it ends the call for both parties left on it. While the target
+is still being rung, it ends the original call and stops the ringing.
+
+The route needs a LiveKit deployment and answers 503 without one. It does not
+need a [webhook](./webhooks.md): a tenant that sends no wake-ups can still place
+calls from the app, and has to be able to end them.
+
+## Transferring a call
+
+An app has no SIP dialog to send a `REFER` on, because its leg ends at the
+LiveKit bridge. It asks over HTTP instead:
+
+```http
+POST /v1/mobile/calls/{call_id}/transfer
+{"to": "200"}
+```
+
+This is a [blind transfer](../dialplans/feature-codes.md#blind-transfer), and it
+works for a call the app answered as well as one it placed. **The original call
+is left alone until the target picks up**, so a target that is busy costs
+nothing: the app is still on the call and can try somebody else.
+
+The request blocks while the target rings, for up to **30 seconds**. Give the
+HTTP client a longer timeout than that. A client that disconnects stops waiting
+for the answer; it does not stop the transfer.
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| `200` | — | `{"status": "transferred"}`. The target has taken the app's place. |
+| `400` | `invalid_request` | `to` is missing or empty. |
+| `404` | `not_found` | No such call for this extension. |
+| `409` | `conflict` | The call is not connected, is already being transferred, or ended before the transfer was complete. |
+| `422` | `refused` | This extension may not send a call there, or a ceiling was reached. |
+| `504` | `no_answer` | The target is busy, declined, did not answer or is not reachable. |
+| `503` | `internal` | There is no LiveKit deployment for this tenant. |
+
+The `message` on a 409, 422 or 504 is written to be shown to the person holding
+the app. A refusal never says which prefix or ceiling was hit, since that would
+tell an attacker how close they are. The log does.
+
+- **`to` is a plain extension or number.** Anything containing `@`, `:` or `/`
+  is refused. The destination then passes the same check as a phone's `REFER`:
+  only what the tenant could have dialled itself.
+- **Every phone of the target rings, its app included.** The wake-up push goes
+  out as for any other call, so an extension that only has an app can be a
+  target.
+- **An outside target counts as a new outbound call** against the
+  [fraud limits](./security.md#the-fraud-limits) of the extension that
+  transfers, including when an extension forwards to an outside number.
+- **A call that belongs to another tenant cannot be transferred.** Its
+  destinations would resolve through that tenant's routes, on that tenant's
+  bill.
+
+Once the target has answered, the PBX deletes the app's room. **Do not call the
+hangup route to clean up after a successful transfer**: it would end the call for
+the two people left on it. A [recording](./recording.md) of the call stops at the
+transfer.
 
 ## Validation
 

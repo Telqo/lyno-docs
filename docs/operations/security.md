@@ -197,6 +197,12 @@ call from an endpoint, only after its credential was accepted. Counting
 unauthenticated attempts would let anyone who can reach the port hold a tenant
 at its ceiling with INVITEs that never become calls.
 
+A [transfer from an app](./mobile.md#transferring-a-call) to an outside number
+takes a slot of its own, against the extension that transfers. An app that
+transfers a call it placed gives back its own extension's share of the original
+slot once it has left; the tenant's share stays taken for as long as the call is
+up.
+
 ### The minute caps restart at zero
 
 :::warning[`outboundMinutesPerHour` and `outboundMinutesPerMonth` do not survive a restart]

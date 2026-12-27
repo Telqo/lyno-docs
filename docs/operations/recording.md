@@ -239,6 +239,16 @@ Downloads from local disk support `Range` requests. **Do not turn on
 `api.recordings.presign`** — it makes every download fail; see
 [the API page](./api.md#what-does-not-work).
 
+An app can play the recordings of its own extension's calls through
+[the device API](./mobile.md#recordings).
+
+## Transfers
+
+When a mobile app transfers a call, the recording ends there. After a transfer
+from a desk phone it goes on with only the original caller's side, and an
+extension that answered the call and then made the transfer cannot play the
+recording from its app.
+
 ## Reference
 
 Key-by-key schema: [`lyno.yaml` → `recording`, `storage`](../reference/global-config.md#recording).

@@ -71,11 +71,11 @@ every step is built and every time condition parsed before the first call
 arrives. Sound files are validated and cached in memory at the same point, so a
 bad WAV fails at startup instead of mid-call.
 
-The consequence is that there is **no hot reload**. Restart to apply a change.
-
-There is one deliberate exception: `SIGHUP` reloads the
-[management API's](../operations/api.md) tokens and nothing else, because the
-alternative — restarting to rotate a token — means nobody ever rotates one.
+The consequence is that there is **no hot reload**. A change replaces the
+process: you restart it, or a node [configured over HTTP](../configuration/remote.md)
+does so itself once its calls have ended. `SIGHUP` reloads the
+[management API's](../operations/api.md) tokens and nothing else. See
+[Applying a change](../configuration/reload.md).
 
 ## The event bus
 

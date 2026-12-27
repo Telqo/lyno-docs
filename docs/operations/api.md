@@ -8,7 +8,7 @@ description: A read-mostly HTTP interface over /v1 — scoped bearer tokens, cur
 # Management API
 
 An HTTP interface for reading call logs, recordings, voicemail, status and what
-the security guard is doing, plus four operator actions. It is **off by
+the security guard is doing, plus five operator actions. It is **off by
 default** and there is no command-line flag for it: the only switch is
 `api.enabled` in `lyno.yaml`.
 
@@ -88,7 +88,7 @@ python3 -c "import secrets,hashlib; t=secrets.token_urlsafe(32); print(t); print
 
 | Scope | Grants |
 | --- | --- |
-| `status:read` | `/v1/status`, `/v1/tenants`, `/v1/trunks`, `/v1/registrations`, `/v1/calls` |
+| `status:read` | `/v1/status`, `/v1/tenants`, `/v1/trunks`, `/v1/registrations`, `/v1/calls`, `GET /v1/features/{tenant}/{extension}` |
 | `cdr:read` | `/v1/cdr`, `/v1/cdr/{tenant}/{id}` |
 | `recordings:read` | `/v1/recordings…`, including `/audio` |
 | `voicemail:read` | `/v1/voicemail…`, including `/audio` |
@@ -96,7 +96,7 @@ python3 -c "import secrets,hashlib; t=secrets.token_urlsafe(32); print(t); print
 | `security:read` | `/v1/security/bans`, `/v1/security/counters` |
 | `mobile:read` | `GET /v1/mobile/devices` |
 | `mobile:manage` | `DELETE /v1/mobile/devices/{tenant}/{deviceId}` |
-| `operate` | Hang up a call, drop a registration, refresh a trunk, lift a ban |
+| `operate` | Hang up a call, drop a registration, refresh a trunk, lift a ban, set do-not-disturb and forwarding |
 
 Everything that changes the running system sits behind `operate`, and no shipped
 example grants it.
@@ -148,6 +148,13 @@ liveness and nothing else.
 | `GET` | `/v1/trunks/{name}` | One trunk, with its discovered addresses. |
 | `GET` | `/v1/registrations` | `{"registrations": [...]}` |
 | `GET` | `/v1/calls` | `{"calls": [...]}` — calls in progress. |
+| `GET` | `/v1/features/{tenant}/{extension}` | Do-not-disturb and forwarding for one extension. |
+
+Each call in `/v1/calls` lists the `extensions` that are on it **right now**: the
+caller's, if an extension placed it, and whoever it is connected to. That is
+what a portal needs to show who is busy. An extension that is only ringing is
+not listed, and neither is one of another tenant, because extension numbers are
+only unique within a tenant. The list follows a transfer.
 
 ### Call log — `cdr:read`
 
@@ -188,12 +195,24 @@ liveness and nothing else.
 | `POST` | `/v1/calls/{id}/hangup` | `202` — the BYE is sent in the background |
 | `DELETE` | `/v1/registrations/{tenant}/{extension}` | `204` |
 | `POST` | `/v1/trunks/{name}/refresh` | `202` |
+| `PUT` | `/v1/features/{tenant}/{extension}` | `200` with the new state |
 
-`POST` routes take **no request body**; they are addressed entirely by path.
+These `POST` routes take **no request body**; they are addressed entirely by path.
 Every operator action writes an audit log line naming the token that made it.
 
-There are **no queue routes and no feature-code routes**. Queue state and
-do-not-disturb / forwarding are not exposed over HTTP.
+The feature state is the same state the [feature codes](../dialplans/feature-codes.md)
+on a handset toggle, so a switch in a portal and `*78` cannot drift apart. A
+`PUT` is a partial change:
+
+```json
+{"dnd": true, "forward": {"always": "+31201234567", "noanswer": null}}
+```
+
+An omitted field is left alone and a `null` destination clears that mode. The
+extension has to be one of the tenant's accounts; anything else is a 404, as is
+a tenant the token may not see.
+
+There are **no queue routes**: queue state is not exposed over HTTP.
 
 ## Filtering and pagination
 
@@ -228,7 +247,9 @@ empty result renders as `[]`, never `null`.
 ```
 
 Codes are `unauthorized`, `forbidden`, `not_found`, `invalid_request`,
-`rate_limited` and `internal`. A 500 reports `internal error` and logs the real
+`rate_limited` and `internal`. The mobile
+[transfer route](./mobile.md#transferring-a-call) adds `conflict`, `refused` and
+`no_answer`. A 500 reports `internal error` and logs the real
 cause, so no filesystem path ever reaches a client.
 
 Every response carries `X-Request-Id`. An inbound `X-Request-Id` is accepted and
@@ -278,8 +299,8 @@ preflight `OPTIONS` falls through to the 405 handler.
 ## Rotating a token without a restart
 
 Sending `SIGHUP` reloads the configuration and swaps the API's credential set.
-This is the **only** hot-reloadable configuration in the product — everything
-else still needs a restart.
+This is the **only** part of a configuration that is reloaded in place;
+[everything else](../configuration/reload.md) needs a restart.
 
 ```sh
 systemctl reload lyno      # or: kill -HUP $(pidof lyno)
