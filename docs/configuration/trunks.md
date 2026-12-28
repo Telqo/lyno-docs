@@ -59,8 +59,28 @@ registration:
   without it.
 - `expiry` defaults to `5m` when registration is enabled. Lyno re-registers at
   roughly 75% of the expiry.
-- `contactUser` sets the user part of the Contact URI, which some carriers
-  require to match the account.
+- `contactUser` sets the user part of the Contact URI. It defaults to the
+  `auth` username. A provider that rings a registered line sends each call to
+  this Contact, so its user part comes back as the request URI of every
+  inbound call on the trunk. The address of record is always the `auth`
+  username.
+
+### Which number an inbound call is for
+
+Providers put the dialled number in different places. One that routes by number
+puts it in the request URI. One that rings a registered line sends the call to
+the registered Contact — the account — and leaves the number in `To`.
+
+Lyno looks at the request URI first and `To` second, and takes the first of the
+two that the configuration names: an inbound override, a tenant's DID or DID
+pattern, or an inbound route of the trunk's own tenant. If neither is named the
+request URI is used, which is what a catch-all route then receives.
+
+Numbers are compared without their leading `+`, so `+31201234567`,
+`31201234567` and `0031 20 123 45 67` are the same number wherever they are
+written or received. National notation (`0201234567`) is not expanded: write a
+number the way your provider delivers it, or internationally. The call is
+recorded under the spelling in your configuration.
 
 :::caution[An expiry under 5 minutes is warned about, not refused]
 What is too short is the provider's to say, so nothing rejects it. But the cost
