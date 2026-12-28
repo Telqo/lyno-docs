@@ -54,7 +54,7 @@ spec:
 | `dataDir` | path | — | The writable tree. See [The data directory](../configuration/data-directory.md). |
 | `cdr` | object | off | [Call logs](../operations/call-logs.md). |
 | `recording` | object | off | [Call recording](../operations/recording.md). |
-| `storage` | object | — | Object storage for recordings. |
+| `storage` | object | — | Object storage for recordings and copies of voicemail. |
 | `voicemail` | object | off | [Voicemail](../dialplans/voicemail.md). |
 | `smtp` | object | — | The relay voicemail notifications go through. |
 | `tts` | object | — | [Prompt generation](../operations/prompts.md). |
@@ -487,6 +487,7 @@ voicemail:
 | `minMessage` | duration | `0` | Anything shorter is discarded, not stored. Must not exceed `maxMessage`. |
 | `silenceTimeout` | duration | `0` (off) | Stops the recording after continuous silence. |
 | `retention` | duration | `0` | Zero keeps messages forever. Applied by a 24-hour janitor. |
+| `storage` | string | `local` | `local` or `s3`. `s3` keeps [a copy](../dialplans/voicemail.md#a-copy-in-object-storage) in the `storage.s3` bucket, which is then required. |
 | `promptsDir` | path | — | The spoken fragments the retrieval menu assembles. Also picks the language: `sounds/prompts/en` or `sounds/prompts/nl`. |
 | `mwi` | bool | `true` | **Validated and never applied — there is no NOTIFY sender.** |
 

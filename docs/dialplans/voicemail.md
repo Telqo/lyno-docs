@@ -300,6 +300,46 @@ message.
 `voicemail.retention` is applied by a janitor that runs every 24 hours, with the
 first pass at startup. Zero keeps messages forever.
 
+## A copy in object storage
+
+```yaml
+spec:
+  voicemail:
+    storage: s3
+  storage:
+    s3: {...}
+```
+
+Messages always live on disk, and that is where the menu, the mail and the API
+read them. With `storage: s3` a copy is kept in the global `storage.s3` bucket as
+well, so losing the machine does not lose the messages:
+
+```text
+voicemail/<tenant>/<mailbox>/<id>.wav
+voicemail/<tenant>/<mailbox>/<id>.json
+```
+
+`s3.keyPrefix` applies to recordings only. A tenant can set `storage` in its own
+`voicemail` block, but it is always the global bucket.
+
+The copy follows the mailbox. Hearing or saving a message updates it, and a
+message deleted by its owner or by `retention` is deleted from the bucket. A
+message that is merely missing from the disk is **not**: only a deletion the PBX
+carried out itself removes a copy. While the bucket is unreachable, messages and
+deletions wait on disk and are retried for as long as it takes.
+
+Switching it on copies the messages that are already there. Switching it off
+leaves the bucket as it is.
+
+To restore, copy `voicemail/<tenant>/` back to `voicemail/` in the tenant's data
+directory before starting the PBX.
+
+:::caution[A bucket that keeps versions keeps deleted messages]
+On a versioned bucket, and Backblaze B2 is one by default, a delete hides an
+object rather than erasing it. Set a lifecycle rule that removes old versions, or
+deleted messages stay retrievable.
+:::
+
 ## Reference
 
 - [`lyno.yaml` → `voicemail`, `smtp`](../reference/global-config.md#voicemail)
